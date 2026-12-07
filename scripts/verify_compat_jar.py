@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify optional integration packaging in actual built CHP release jars."""
+"""Verify mixin packaging in actual built CHP release jars."""
 
 import argparse
 import hashlib
@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 
 CONFIG = "createhorsepower.compat.mixins.json"
+CRANK_CONFIG = "createhorsepower.crank.mixins.json"
 PACKAGE = "net/steampn/createhorsepower/compat/mixin/"
 ICY_MIXINS = {"IcyHorsePlacementMixin", "IcyHorseManagementMixin", "IcyWagonHandoffMixin"}
 BIONICS_MIXINS = {"BionicsOxhaulerSoundscapeMixin"}
@@ -36,16 +37,22 @@ def verify(path: Path, platform: str) -> dict:
         # If a refmap is configured, the release jar must contain it.
         if config.get("refmap"):
             assert config["refmap"] in files, f"{path}: configured refmap is missing"
+        assert CRANK_CONFIG in files, f"{path}: missing crank mixin config"
+        crank_config = json.loads(jar.read(CRANK_CONFIG))
+        assert crank_config["required"] and crank_config["mixins"] == ["LeashFenceKnotMixin"], (
+            f"{path}: missing required crank leash hook"
+        )
+        crank_class = crank_config["package"].replace(".", "/") + "/LeashFenceKnotMixin.class"
+        assert crank_class in files, f"{path}: missing crank mixin class"
         if platform == "forge":
             metadata = tomllib.loads(jar.read("META-INF/mods.toml").decode())
             manifest = jar.read("META-INF/MANIFEST.MF").decode().replace("\r\n ", "")
             entry = next((line for line in manifest.splitlines() if line.startswith("MixinConfigs:")), "")
-            assert CONFIG in entry.split(":", 1)[-1].strip().split(","), f"{path}: Forge manifest does not register config"
+            registered_configs = entry.split(":", 1)[-1].strip().split(",")
         else:
             metadata = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode())
-            assert any(item.get("config") == CONFIG for item in metadata.get("mixins", [])), (
-                f"{path}: NeoForge metadata does not register config"
-            )
+            registered_configs = [item.get("config") for item in metadata.get("mixins", [])]
+        assert {CONFIG, CRANK_CONFIG}.issubset(registered_configs), f"{path}: mixin config registration is incomplete"
         deps = metadata["dependencies"]["createhorsepower"]
         icy = [item for item in deps if item.get("modId") == "icys_better_horses"]
         create = [item for item in deps if item.get("modId") == "create"]

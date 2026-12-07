@@ -15,6 +15,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.Blocks;
@@ -48,6 +49,10 @@ import java.util.UUID;
 public final class HorsePowerGameTests {
     private HorsePowerGameTests() {}
 
+    @GameTest(template = "kinetic_network", batch = "chp_crank_knot", timeoutTicks = 180)
+    public static void cowKeepsWorkingPastKnotSurvivalCheck(GameTestHelper helper) {
+        CrankLeashScenario.run(helper, helper.makeMockPlayer(GameType.SURVIVAL));
+    }
 
     /**
      * A single recognized tile can power an otherwise solid, walkable orbit
