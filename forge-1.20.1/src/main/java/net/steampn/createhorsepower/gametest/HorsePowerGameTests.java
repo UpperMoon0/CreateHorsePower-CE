@@ -48,6 +48,11 @@ public final class HorsePowerGameTests {
     private HorsePowerGameTests() {}
 
 
+    @GameTest(template = "kinetic_network", batch = "chp_crank_knot", timeoutTicks = 180)
+    public static void cowKeepsWorkingPastKnotSurvivalCheck(GameTestHelper helper) {
+        CrankLeashScenario.run(helper, helper.makeMockPlayer());
+    }
+
     /**
      * A single recognized tile can power an otherwise solid, walkable orbit
      * with appropriately low efficiency. An air hole must stop the crank and

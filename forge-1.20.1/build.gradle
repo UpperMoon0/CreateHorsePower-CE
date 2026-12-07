@@ -52,6 +52,7 @@ minecraft {
             // MixinConfigs manifest is not scanned. Mixin 0.8.5 consumes its
             // --mixin.config CLI option; it does not read a mixin.config JVM property.
             args '--mixin.config', 'createhorsepower.compat.mixins.json'
+            args '--mixin.config', 'createhorsepower.crank.mixins.json'
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
             property 'mixin.env.remapRefMap', 'true'
@@ -208,7 +209,7 @@ tasks.named('processResources', ProcessResources).configure {
 tasks.named('jar', Jar).configure {
     manifest {
         attributes([
-                'MixinConfigs'            : 'createhorsepower.compat.mixins.json',
+                'MixinConfigs'            : 'createhorsepower.compat.mixins.json,createhorsepower.crank.mixins.json',
                 'Specification-Title'     : mod_id,
                 'Specification-Vendor'    : mod_authors,
                 'Specification-Version'   : '1',

@@ -37,6 +37,9 @@ description='''${mod_description}'''
 [[mixins]]
 config="createhorsepower.compat.mixins.json"
 
+[[mixins]]
+config="createhorsepower.crank.mixins.json"
+
 # Optional integration is supported from the minimum known API version onward.
 # Later releases are allowed; compatibility is verified independently in CI.
 [[dependencies.${mod_id}]]
