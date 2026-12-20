@@ -1,4 +1,4 @@
-# Horse Gin beta validation
+# Horse Gin 1.3.0 validation
 
 ## Scope
 

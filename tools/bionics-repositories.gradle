@@ -1,0 +1,11 @@
+// Only used by the pinned Forge Bionics build. Resolve Registrate from its
+// original repository, matching the Horse Power Forge build. The old mirror
+// also returns HTTP 502 for unrelated modules and prevents Gradle fallback.
+allprojects {
+    repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).all { repo ->
+        if (repo.url?.toString()?.replaceAll('/+$', '') == 'https://maven.ithundxr.dev/mirror') {
+            repo.url = uri('https://maven.tterrag.com/')
+            repo.content { includeModule('com.tterrag.registrate', 'Registrate') }
+        }
+    }
+}

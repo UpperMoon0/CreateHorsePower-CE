@@ -136,7 +136,7 @@ def prepared_bionics_jar() -> None:
                                 capture_output=True, text=True, check=True).stdout.strip()
         if actual != PINNED_BIONICS_FORGE:
             raise RuntimeError("Unexpected Forge Bionics upstream commit")
-        gradle("build", cwd=upstream, env=env)
+        gradle("build", "--init-script", str(ROOT / "tools" / "bionics-repositories.gradle"), cwd=upstream, env=env)
         source = upstream / "build" / "libs" / "createbionics-2.0.0.jar"
         if not source.is_file():
             raise RuntimeError("Pinned upstream Bionics build produced no expected JAR")

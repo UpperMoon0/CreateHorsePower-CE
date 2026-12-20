@@ -1,8 +1,8 @@
 # Create Horse Power — Community Edition
 
-**1.3 beta preview** — The Horse Gin shown in the gallery uses up to four animals. It requires the 1.3 beta and is absent from 1.2 releases. The Horse Crank keeps its single worker.
+**New in 1.3.0** — Drive a mill or mechanical press with up to four animals on the Horse Gin. The Horse Crank still uses one worker.
 
-Craft the gin in a 5 × 5 Mechanical Crafter layout. Leave four blocks of headroom over an 11 × 11 walking area and surround the central output shaft with eight sturdy supports. See the machine guide bundled with the beta source for the matrix and pack settings.
+Craft the gin in a 5 × 5 Mechanical Crafter layout. Leave four blocks of headroom over an 11 × 11 walking area and surround the central output shaft with eight sturdy supports. Connect a vertical shaft beneath the center of the gin. See the [machine guide](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/MACHINES.md) for the crafting layout, operating clearances and pack settings.
 
 **Create Horse Power CE** brings animal-powered rotational generation to Create. Attach an eligible worker to a Horse Crank, build a valid circular path, and power early Create machines without advanced generators.
 
@@ -26,7 +26,7 @@ See the [feature compatibility matrix](https://github.com/UpperMoon0/CreateHorse
 
 ## Using the Horse Crank
 
-1. Place a Horse Crank and prepare a walkable circular path. Mixed recognized materials use their own terrain multipliers. **In builds after v1.2.11**, unrecognized but safely walkable solid tiles contribute zero output; missing floor, liquid or hazardous tiles stop the crank. Existing configs with a strict `minimumCoverage` setting must be adjusted to opt in.
+1. Place a Horse Crank and prepare a walkable circular path. Mixed recognized materials use their own terrain multipliers. **In 1.3.0**, unrecognized but safely walkable solid tiles contribute zero output; missing floor, liquid or hazardous tiles stop the crank. Existing configs with a strict `minimumCoverage` setting must be adjusted to opt in.
 2. Attach an eligible worker with a supported attachment item (a vanilla lead works by default).
 3. Connect the crank to your Create kinetic network. Output depends on the worker, terrain, configuration and active redstone mode.
 
