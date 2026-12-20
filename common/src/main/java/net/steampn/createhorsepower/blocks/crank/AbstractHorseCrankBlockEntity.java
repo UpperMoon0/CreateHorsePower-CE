@@ -29,9 +29,11 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     private String clientStatus;
     private String clientWorkers;
     private int lastSignal = -1;
-    private boolean teamReady;
     private String structureProblem = "";
     private float syncedRadius = 4.5f;
+    private float syncedOutput;
+    private float syncedCapacity;
+    private MachineRules lastRules;
 
     public float sweepRadius() {
         return level != null && level.isClientSide() ? syncedRadius : MachineRules.gin().radius();
@@ -94,7 +96,6 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     private double teamStep;
     private double phase = Double.NaN;
 
-    @Override public boolean hasTeam() { return !isGin() || teamReady; }
 
     @Override public double align(AnimalPowerEngine arm, double current, double delta) {
         if (!isGin() || !Double.isFinite(phase)) return delta;
@@ -123,7 +124,7 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     private int nextInspection;
 
-    private void prepareTeam() {
+    private int prepareTeam() {
         if (occupied() == 0) {
             nextInspection = 0;
             structureProblem = "";
@@ -136,17 +137,32 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
                 syncToClient();
             }
         }
+        int willing = 0;
+        for (int i = 0; i < arms.length; i++) {
+            if (arms[i].getWorkerUuid() != null && arms[i].prepareWork()) willing |= 1 << i;
+        }
+        int minimum = MachineRules.gin().minimum();
+        if (!structureProblem.isEmpty() || Integer.bitCount(willing) < minimum) return 0;
+
+        // Fire veto hooks before moving any worker or consuming fuel. A retry cannot
+        // bypass missing supports, clearance, or a minimum team requirement.
+        for (int i = 0; i < arms.length; i++) {
+            if ((willing & (1 << i)) != 0 && !arms[i].allowStart()) willing &= ~(1 << i);
+        }
+        if (Integer.bitCount(willing) < minimum) return 0;
+
+        float direction = theoreticalSpeed();
+        if (direction == 0) direction = arms[Integer.numberOfTrailingZeros(willing)].direction();
         teamStep = Double.POSITIVE_INFINITY;
-        int eligible = 0;
         phase = Double.NaN;
         for (int i = 0; i < arms.length; i++) {
+            if ((willing & (1 << i)) == 0) continue;
             var arm = arms[i];
-            if (arm.getWorkerUuid() == null || !arm.canPhysicallyWork() || arm.isScriptVetoed()) continue;
-            eligible++;
+            arm.adoptDirection(direction);
             teamStep = Math.min(teamStep, arm.walkingStep());
             if (!Double.isFinite(phase) && arm.isWorking()) phase = arm.orbitAngle() - i * Math.PI / 2;
         }
-        teamReady = structureProblem.isEmpty() && eligible >= MachineRules.gin().minimum();
+        return willing;
     }
 
     public boolean anyoneResting() {
@@ -196,6 +212,8 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
                     if (mob != null) tag.putInt("SweepEntity" + i, mob.getId());
                 }
             }
+            tag.putFloat("PowerOutput", getGeneratedSpeed());
+            tag.putFloat("PowerCapacity", totalCapacity());
             tag.putString("PowerStatus", statusLine());
             tag.putString("PowerWorkers", workerDetails(false));
         }
@@ -213,6 +231,8 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
                 if (tag.contains("SweepRadius")) syncedRadius = tag.getFloat("SweepRadius");
                 for (int i = 0; i < arms.length; i++) clientIds[i] = tag.getInt("SweepEntity" + i);
             }
+            syncedOutput = tag.getFloat("PowerOutput");
+            syncedCapacity = tag.getFloat("PowerCapacity");
             clientStatus = tag.getString("PowerStatus");
             clientWorkers = tag.getString("PowerWorkers");
         }
@@ -383,19 +403,24 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     @Override
     public float getGeneratedSpeed() {
         if (arms == null) return 0;
+        if (level != null && level.isClientSide() && clientStatus != null) return syncedOutput;
         if (!isGin()) return engine.generatedSpeed();
         int running = 0;
         float slowest = Float.POSITIVE_INFINITY;
+        float direction = 1;
         for (var arm : arms) {
-            float rpm = Math.abs(arm.generatedSpeed());
-            if (rpm > 0) { running++; slowest = Math.min(slowest, rpm); }
+            float rpm = arm.generatedSpeed();
+            if (rpm == 0) continue;
+            if (running++ == 0) direction = Math.signum(rpm);
+            slowest = Math.min(slowest, Math.abs(rpm));
         }
-        return running >= MachineRules.gin().minimum() ? slowest * MachineRules.gin().speed() : 0;
+        return running >= MachineRules.gin().minimum() ? direction * slowest * MachineRules.gin().speed() : 0;
     }
 
     @Override
     public float calculateAddedStressCapacity() {
         if (arms == null) return 0;
+        if (level != null && level.isClientSide() && clientStatus != null) return syncedCapacity;
         if (!isGin()) return engine.addedStressCapacity();
         return lastCapacityProvided = totalCapacity();
     }
@@ -431,10 +456,22 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         }
         super.tick();
         if (this.level != null && !this.level.isClientSide()) {
-            if (isGin()) prepareTeam();
+            // Empty gins have no worker ticks. Refresh even then so a reload changes
+            // their sweep length and the displayed capacity uses server-side rules.
+            var currentRules = MachineRules.forMachine(isGin());
+            if (lastRules != currentRules) {
+                lastRules = currentRules;
+                nextInspection = 0;
+                syncDirty = true;
+            }
             updatingArms = isGin();
             try {
-                for (var arm : arms) if (!isGin() || arm.getWorkerUuid() != null) arm.afterHostTick();
+                if (isGin()) {
+                    int mask = prepareTeam();
+                    for (int i = 0; i < arms.length; i++) {
+                        if (arms[i].getWorkerUuid() != null) arms[i].finishWork((mask & (1 << i)) != 0);
+                    }
+                } else engine.afterHostTick();
             } finally {
                 updatingArms = false;
             }

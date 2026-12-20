@@ -142,8 +142,17 @@ final class CrankLeashScenario {
                     == net.steampn.createhorsepower.content.attachment.AttachmentMode.YOKE, "Lost yoke mode");
             var packet = new net.minecraft.nbt.CompoundTag();
             gin.writeArms(packet, true);
+            helper.assertTrue(packet.getString("PowerWorkers").contains("RPM ×")
+                    && packet.getFloat("PowerOutput") == gin.getGeneratedSpeed()
+                    && packet.getFloat("PowerCapacity") == gin.calculateAddedStressCapacity(),
+                    "Worker status and server-side power must survive synchronization");
+            // Simulate all four workers adopting an already reversing shaft.
+            packet.putFloat("GenerationDirection", -1);
+            for (int iArm = 1; iArm < 4; iArm++) packet.getCompound("Sweep" + iArm).putFloat("GenerationDirection", -1);
             copy.setLevel(level);
             copy.readArms(packet, true);
+            helper.assertTrue(copy.getGeneratedSpeed() < 0 && copy.calculateAddedStressCapacity() > 0,
+                    "Reverse drive must preserve the RPM sign and positive capacity");
             for (int arm = 0; arm < 4; arm++) {
                 helper.assertTrue(copy.sweepWorker(arm) != null && copy.sweepMoving(arm),
                         "Render packet failed to identify working sweep " + arm);

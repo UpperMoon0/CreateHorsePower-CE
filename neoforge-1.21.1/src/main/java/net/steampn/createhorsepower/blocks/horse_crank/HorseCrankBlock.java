@@ -72,6 +72,8 @@ public class HorseCrankBlock extends AbstractHorseCrankBlock implements IBE<Hors
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        // NeoForge can fall through to this callback with a wrench or an unused lead.
+        if (!player.getMainHandItem().isEmpty()) return InteractionResult.PASS;
         if (HorseCrankInteractions.hasWorker(level, pos, state)) {
             return HorseCrankInteractions.detachAt(level, pos, state, player) == HorseCrankInteractions.Outcome.FAIL
                     ? InteractionResult.FAIL : InteractionResult.sidedSuccess(level.isClientSide());

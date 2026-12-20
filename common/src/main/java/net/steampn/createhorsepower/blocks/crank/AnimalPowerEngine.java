@@ -44,7 +44,6 @@ public class AnimalPowerEngine {
     double orbitAngle() { return workerOrbitAngle; }
 
     public interface Host {
-        default boolean hasTeam() { return true; }
         default double align(AnimalPowerEngine arm, double angle, double delta) { return delta; }
         @Nullable Level level();
 
@@ -102,7 +101,7 @@ public class AnimalPowerEngine {
         String state = resting() ? "rest " + restTicks : !workerResolved ? "unloaded"
                 : scriptVetoed ? "vetoed" : !workerEligible ? "ineligible" : !hasValidWorkingBlocks ? "invalid path"
                 : isWorking ? "working" : "idle";
-        return String.format(java.util.Locale.ROOT, "%s [%s] RPM Ãƒâ€”%.2f SU Ãƒâ€”%.2f", cachedWorkerName, state, traitRpm, traitStress);
+        return String.format(java.util.Locale.ROOT, "%s [%s] RPM ×%.2f SU ×%.2f", cachedWorkerName, state, traitRpm, traitStress);
     }
     private int workTicks;
     private int restTicks;
@@ -997,11 +996,14 @@ public class AnimalPowerEngine {
 
     /** Work that historically happened after Create's own kinetic tick. */
     public void afterHostTick() {
-        Level level = level();
-        if (level == null || level.isClientSide()) {
-            return;
-        }
+        if (level() == null || level().isClientSide()) return;
+        boolean ready = prepareWork();
+        finishWork(ready && allowStart());
+    }
 
+    // A gin must reconcile all reservations before deciding whether the team can work.
+    boolean prepareWork() {
+        Level level = level();
         if (resolvingLegacyDirection) {
             resolvingLegacyDirection = false;
             float networkSpeed = host.theoreticalSpeed();
@@ -1042,44 +1044,53 @@ public class AnimalPowerEngine {
         // as the next-step probe. Otherwise a removed wall can leave the crank
         // stopped until the much slower ordinary path evaluation interval.
         if (!isWorking && nextMovementRetryTick > 0) {
-            if (level.getGameTime() < nextMovementRetryTick) return;
+            if (level.getGameTime() < nextMovementRetryTick) return false;
             if (!hasValidWorkingBlocks) {
                 checkPathBlocks();
                 if (!hasValidWorkingBlocks) {
                     nextMovementRetryTick = level.getGameTime() + MOVEMENT_BLOCKED_RETRY_TICKS;
-                    return;
+                    return false;
                 }
             }
             canWork = canPhysicallyWork();
             if (canWork && cachedWorkerMob != null && !nextWorkerStepUnobstructed(cachedWorkerMob)) {
                 nextMovementRetryTick = level.getGameTime() + MOVEMENT_BLOCKED_RETRY_TICKS;
-                return;
+                return false;
             }
             nextMovementRetryTick = 0;
         }
-        if (!host.hasTeam() && !scriptVetoed) canWork = false;
-        boolean wasWorking = this.isWorking;
+        return canWork && (!scriptVetoed || level.getGameTime() >= nextWorkStartRetryTick);
+    }
 
-        if (canWork) {
-            if (!wasWorking) {
-                long time = level.getGameTime();
-                if (!scriptVetoed || time >= nextWorkStartRetryTick) {
-                    if (cachedWorkerMob != null && !CHPApi.scripts().fireBeforeWorkStart(cachedWorkerMob, host.pos(), level)) {
-                        this.scriptVetoed = true;
-                        this.isWorking = false;
-                        this.nextWorkStartRetryTick = time + 20;
-                        CHPDiagnostics.event("work_start_vetoed", level, host.pos(), crankInstanceUuid, cachedWorkerMob,
-                                "retry_tick=" + nextWorkStartRetryTick);
-                    } else {
-                        this.scriptVetoed = false;
-                        this.isWorking = true;
-                        CHPApi.scripts().fireWorkStarted(cachedWorkerMob, host.pos(), level);
-                        CHPDiagnostics.event("work_started", level, host.pos(), crankInstanceUuid, cachedWorkerMob,
-                                "mechanical_rpm=" + generatedSpeed() + " path_efficiency=" + efficiencyPercent);
-                    }
-                }
-            }
-        } else {
+    boolean allowStart() {
+        if (isWorking) return true;
+        Level level = level();
+        boolean allowed = cachedWorkerMob == null
+                || CHPApi.scripts().fireBeforeWorkStart(cachedWorkerMob, host.pos(), level);
+        boolean wasVetoed = scriptVetoed;
+        scriptVetoed = !allowed;
+        nextWorkStartRetryTick = allowed ? 0 : level.getGameTime() + 20;
+        if (wasVetoed != scriptVetoed) host.syncToClient();
+        if (!allowed) CHPDiagnostics.event("work_start_vetoed", level, host.pos(), crankInstanceUuid,
+                cachedWorkerMob, "retry_tick=" + nextWorkStartRetryTick);
+        return allowed;
+    }
+
+    float direction() { return generationDirection; }
+
+    void adoptDirection(float speed) {
+        if (speed != 0) generationDirection = Math.signum(speed);
+    }
+
+    void finishWork(boolean canWork) {
+        Level level = level();
+        boolean wasWorking = this.isWorking;
+        if (canWork && !wasWorking) {
+            isWorking = true;
+            CHPApi.scripts().fireWorkStarted(cachedWorkerMob, host.pos(), level);
+            CHPDiagnostics.event("work_started", level, host.pos(), crankInstanceUuid, cachedWorkerMob,
+                    "mechanical_rpm=" + generatedSpeed() + " path_efficiency=" + efficiencyPercent);
+        } else if (!canWork && wasWorking) {
             stopWorking();
         }
 
