@@ -38,13 +38,32 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
             assert "createhorsepower:horse_gin" in profile["machines"]
     assert f"{data}{loot}/blocks/horse_gin.json" in names
     assert f"{assets}blockstates/horse_gin.json" in names
+    assembled = []
+    face_axes = {"north": (0, 1), "south": (0, 1), "east": (2, 1), "west": (2, 1),
+                 "up": (0, 2), "down": (0, 2)}
     for part in ("block", "inner", "item"):
         model = json.loads(jar.read(f"{assets}models/block/horse_gin/{part}.json"))
         assert model["elements"]
+        if part == "item":
+            assert model["elements"] == assembled, "Gin item differs from placed model"
+        else:
+            assembled.extend(model["elements"])
         for box in model["elements"]:
             assert all(-16 <= lo < hi <= 32 for lo, hi in zip(box["from"], box["to"]))
             assert box.get("rotation", {}).get("angle", 0) in (-45, -22.5, 0, 22.5, 45)
             assert all(f["texture"][1:] in model["textures"] for f in box["faces"].values())
+            assert all(isinstance(n, int) for n in box["from"] + box["to"])
+            size = [hi - lo for lo, hi in zip(box["from"], box["to"])]
+            for direction, face in box["faces"].items():
+                axes = face_axes[direction]
+                if face.get("rotation", 0) in (90, 270):
+                    axes = axes[::-1]
+                assert all(isinstance(n, int) and 0 <= n <= 16 for n in face["uv"])
+                u, v, end_u, end_v = face["uv"]
+                assert (abs(end_u - u), abs(end_v - v)) == tuple(size[i] for i in axes), (
+                    part, box["name"], direction, face["uv"], size)
+                if face["texture"] == "#shaft":
+                    assert 6 <= min(u, end_u) and max(u, end_u) <= 10
     plugin = jar.read("kubejs.plugins.txt").decode().strip().replace(".", "/")
     assert f"{plugin}.class" in names
     assert "net/steampn/createhorsepower/client/ponders/HorseCrankPonderPlugin.class" in names
