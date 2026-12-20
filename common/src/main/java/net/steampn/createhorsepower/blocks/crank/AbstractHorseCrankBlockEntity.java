@@ -30,6 +30,68 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     private String clientWorkers;
     private int lastSignal = -1;
     private boolean teamReady;
+    private String structureProblem = "";
+    private float syncedRadius = 4.5f;
+
+    public float sweepRadius() {
+        return level != null && level.isClientSide() ? syncedRadius : MachineRules.gin().radius();
+    }
+
+    private final int[] clientIds = new int[4];
+
+    public boolean sweepMoving(int slot) { return arms[slot].isWorking(); }
+
+    public net.minecraft.world.entity.Mob sweepWorker(int slot) {
+        if (arms[slot].getWorkerUuid() == null) return null;
+        var entity = level.getEntity(clientIds[slot]);
+        return entity instanceof net.minecraft.world.entity.Mob mob && mob.isAlive()
+                && mob.getUUID().equals(arms[slot].getWorkerUuid()) ? mob : null;
+    }
+
+    // The eight supports belong to the player. Never replace them or occupy the output socket.
+    private String checkGin() {
+        double clearance = sweepRadius() + .5;
+        int extent = (int) Math.ceil(clearance);
+        var cursor = new BlockPos.MutableBlockPos();
+        for (int x = -extent; x <= extent; x++) for (int z = -extent; z <= extent; z++) {
+            double dx = Math.max(0, Math.abs(x) - .5), dz = Math.max(0, Math.abs(z) - .5);
+            if (dx * dx + dz * dz >= clearance * clearance) continue;
+            cursor.setWithOffset(worldPosition, x, 3, z);
+            if (!level.hasChunkAt(cursor)) return "Waiting for sweep area";
+            if (!level.getBlockState(cursor).getCollisionShape(level, cursor).isEmpty()) return "Sweep obstructed";
+            if (Math.abs(x) <= 1 && Math.abs(z) <= 1 && (x != 0 || z != 0)) {
+                cursor.setWithOffset(worldPosition, x, -1, z);
+                if (!level.getBlockState(cursor).isFaceSturdy(level, cursor, net.minecraft.core.Direction.UP))
+                    return "Missing 3x3 foundation";
+            }
+            if (dx * dx + dz * dz < 2.56) for (int y = 0; y <= 2; y++) {
+                if (x == 0 && z == 0 && y == 0) continue;
+                cursor.setWithOffset(worldPosition, x, y, z);
+                if (!level.getBlockState(cursor).getCollisionShape(level, cursor).isEmpty()) return "Crown obstructed";
+            }
+        }
+        return "";
+    }
+
+    public HorseCrankEngine nearestVacantArm(net.minecraft.world.entity.Mob mob) {
+        var best = vacantArm();
+        if (!isGin() || best == null) return best;
+        double angle = Math.atan2(mob.getZ() - worldPosition.getZ() - .5, mob.getX() - worldPosition.getX() - .5);
+        for (int i = 0; i < arms.length; i++) {
+            var anchor = arms[i].getLoadedWorkerForDiagnostics();
+            if (anchor == null) continue;
+            double base = Math.atan2(anchor.getZ() - worldPosition.getZ() - .5,
+                    anchor.getX() - worldPosition.getX() - .5) - i * Math.PI / 2;
+            double min = Double.MAX_VALUE;
+            for (int j = 0; j < arms.length; j++) if (arms[j].getWorkerUuid() == null) {
+                double error = Math.abs(WorkerOrbitMovement.normalizeAngle(angle - base - j * Math.PI / 2));
+                if (error < min) { min = error; best = arms[j]; }
+            }
+            break;
+        }
+        return best;
+    }
+    private double teamStep;
     private double phase = Double.NaN;
 
     @Override public boolean hasTeam() { return !isGin() || teamReady; }
@@ -40,7 +102,8 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
             double error = WorkerOrbitMovement.normalizeAngle(phase + i * Math.PI / 2 - current);
             // Approach the sweep gradually. Never snap a mob through a wall or skip a floor check.
             double correction = Math.max(-0.5, Math.min(0.5, error * 2));
-            return delta + Math.abs(delta) * correction;
+            double step = Double.isFinite(teamStep) ? teamStep : Math.abs(delta);
+            return Math.copySign(step, delta) + step * correction;
         }
         return delta;
     }
@@ -58,16 +121,32 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         return result;
     }
 
+    private int nextInspection;
+
     private void prepareTeam() {
+        if (occupied() == 0) {
+            nextInspection = 0;
+            structureProblem = "";
+        }
+        else if (--nextInspection <= 0) {
+            nextInspection = 10;
+            String problem = checkGin();
+            if (!structureProblem.equals(problem)) {
+                structureProblem = problem;
+                syncToClient();
+            }
+        }
+        teamStep = Double.POSITIVE_INFINITY;
         int eligible = 0;
         phase = Double.NaN;
         for (int i = 0; i < arms.length; i++) {
             var arm = arms[i];
             if (arm.getWorkerUuid() == null || !arm.canPhysicallyWork() || arm.isScriptVetoed()) continue;
             eligible++;
+            teamStep = Math.min(teamStep, arm.walkingStep());
             if (!Double.isFinite(phase) && arm.isWorking()) phase = arm.orbitAngle() - i * Math.PI / 2;
         }
-        teamReady = eligible >= MachineRules.gin().minimum();
+        teamReady = structureProblem.isEmpty() && eligible >= MachineRules.gin().minimum();
     }
 
     public boolean anyoneResting() {
@@ -110,6 +189,13 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public void writeArms(net.minecraft.nbt.CompoundTag tag, boolean packet) {
         if (packet) {
+            if (isGin()) {
+                tag.putFloat("SweepRadius", sweepRadius());
+                for (int i = 0; i < arms.length; i++) {
+                    var mob = arms[i].getLoadedWorkerForDiagnostics();
+                    if (mob != null) tag.putInt("SweepEntity" + i, mob.getId());
+                }
+            }
             tag.putString("PowerStatus", statusLine());
             tag.putString("PowerWorkers", workerDetails(false));
         }
@@ -123,6 +209,10 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public void readArms(net.minecraft.nbt.CompoundTag tag, boolean packet) {
         if (packet) {
+            if (isGin()) {
+                if (tag.contains("SweepRadius")) syncedRadius = tag.getFloat("SweepRadius");
+                for (int i = 0; i < arms.length; i++) clientIds[i] = tag.getInt("SweepEntity" + i);
+            }
             clientStatus = tag.getString("PowerStatus");
             clientWorkers = tag.getString("PowerWorkers");
         }
@@ -169,8 +259,8 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     }
 
     public String statusLine() {
-        return String.format(java.util.Locale.ROOT, "%s %d/%d | %.1f RPM | %.0f SU | %d%% | %s",
-                isGin() ? "Gin" : "Crank", occupied(), MachineRules.forMachine(isGin()).slots(), getGeneratedSpeed(),
+        return String.format(java.util.Locale.ROOT, "%s %d/%d | %.1f RPM | %.0f SU | %.0f%% | %s",
+                isGin() ? (structureProblem.isEmpty() ? "Gin" : "Gin - " + structureProblem) : "Crank", occupied(), MachineRules.forMachine(isGin()).slots(), getGeneratedSpeed(),
                 Math.abs(getGeneratedSpeed()) * totalCapacity(), engine().getEfficiencyPercent(), getRedstoneMode().getSerializedName());
     }
 
@@ -322,7 +412,7 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     @Override
     protected AABB createRenderBoundingBox() {
-        return new AABB(this.getBlockPos()).inflate(engine.renderBoundingBoxInflate());
+        return new AABB(this.getBlockPos()).inflate(isGin() ? 7 : engine.renderBoundingBoxInflate());
     }
 
     @Override

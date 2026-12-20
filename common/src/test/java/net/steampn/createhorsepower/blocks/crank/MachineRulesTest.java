@@ -17,9 +17,9 @@ class MachineRulesTest {
         assertEquals(1, crank.torque());
         var gin = rules(true, "{}");
         assertEquals(4, gin.slots());
-        assertEquals(4, gin.radius());
-        assertEquals(0.5f, gin.speed());
-        assertEquals(1.5f, gin.torque());
+        assertEquals(4.5f, gin.radius());
+        assertEquals(1, gin.speed());
+        assertEquals(2.5f, gin.torque());
         assertEquals(1, gin.weight(3, 3));
     }
 

@@ -28,7 +28,11 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
         assert recipe["result"]["item" if platform == "forge" else "id"] == "createhorsepower:" + name
         assert set("".join(recipe["pattern"])) - {" "} == set(recipe["key"])
         model = json.loads(jar.read(f"{assets}models/item/{name}.json"))
-        if name != "horse_gin":
+        if name == "horse_gin":
+            assert recipe["type"] == "create:mechanical_crafting"
+            assert len(recipe["pattern"]) == 5 and all(len(row) == 5 for row in recipe["pattern"])
+            assert recipe["key"][recipe["pattern"][2][2]] == {"item": "createhorsepower:horse_crank"}
+        else:
             texture = model["textures"]["layer0"].split(":")[1]
             assert jar.read(f"{assets}textures/{texture}.png").startswith(b"\x89PNG")
             profile = json.loads(jar.read(f"{data}createhorsepower/attachment_profiles/{name}.json"))
@@ -38,16 +42,13 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
             assert "createhorsepower:horse_gin" in profile["machines"]
     assert f"{data}{loot}/blocks/horse_gin.json" in names
     assert f"{assets}blockstates/horse_gin.json" in names
-    assembled = []
+    parts = ["block", "inner", "item", "mast", "drum", "rim", "brace", "band", "cap", "tip", "yoke"]
+    parts.extend(f"{name}_{n}" for n in (1, 2, 4, 8, 16) for name in ("beam", "strap"))
     face_axes = {"north": (0, 1), "south": (0, 1), "east": (2, 1), "west": (2, 1),
                  "up": (0, 2), "down": (0, 2)}
-    for part in ("block", "inner", "item"):
+    for part in parts:
         model = json.loads(jar.read(f"{assets}models/block/horse_gin/{part}.json"))
         assert model["elements"]
-        if part == "item":
-            assert model["elements"] == assembled, "Gin item differs from placed model"
-        else:
-            assembled.extend(model["elements"])
         for box in model["elements"]:
             assert all(-16 <= lo < hi <= 32 for lo, hi in zip(box["from"], box["to"]))
             assert box.get("rotation", {}).get("angle", 0) in (-45, -22.5, 0, 22.5, 45)

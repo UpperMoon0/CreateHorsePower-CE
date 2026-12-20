@@ -54,8 +54,8 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
                     number(t,"rpm",0,-8,8),number(t,"stress",0,-8,8),min,number(t,"max",2,1,8),
                     t.has("required") && t.get("required").getAsBoolean()));
         }
-        return new MachineRules(gin ? number(data,"radius",4,3,6) : 0,
-                number(data,"speed",gin ? 0.5f : 1,0.01f,8), number(data,"stress",gin ? 1.5f : 1,0.01f,32),
+        return new MachineRules(gin ? number(data,"radius",4.5f,3,6) : 0,
+                number(data,"speed",1,0.01f,8), number(data,"stress",gin ? 2.5f : 1,0.01f,32),
                 slots, number(data,"min_health",0,0,1),
                 data.has("avoid_fire") && data.get("avoid_fire").getAsBoolean(),
                 data.has("require_dry") && data.get("require_dry").getAsBoolean(),

@@ -36,10 +36,11 @@ public class HorseCrankBaseScene {
         var hub = util.grid().at(5, 2, 5);
         var floor = util.select().fromTo(0, 1, 0, 10, 1, 10);
         scene.world().setBlocks(floor, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), false);
+        scene.world().setBlock(hub.below(), AllBlocks.SHAFT.getDefaultState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, Direction.Axis.Y), false);
         scene.world().showSection(floor, Direction.DOWN);
         scene.world().setBlock(hub, net.steampn.createhorsepower.registry.BlockRegister.HORSE_GIN.getDefaultState(), false);
         scene.world().showSection(util.select().position(hub), Direction.DOWN);
-        scene.overlay().showText(80).text("Leave a clear walking ring four blocks from the central axle.").pointAt(util.vector().centerOf(9, 1, 5));
+        scene.overlay().showText(80).text("Build eight solid supports around the shaft. Clear four blocks above the 4.5-block track.").pointAt(util.vector().centerOf(9, 1, 5));
         scene.idle(90);
         scene.overlay().showText(80).text("Bring one leashed worker at a time. Each sweep adds torque.").pointAt(util.vector().centerOf(hub));
         scene.world().setKineticSpeed(util.select().position(hub), 2);

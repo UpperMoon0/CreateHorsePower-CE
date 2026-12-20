@@ -2,6 +2,10 @@ package net.steampn.createhorsepower.gametest;
 
 import com.mojang.datafixers.util.Pair;
 import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllItems;
+import com.simibubi.create.content.kinetics.crafter.RecipeGridHandler;
+import com.simibubi.create.content.kinetics.crafter.RecipeGridHandler.GroupedItems;
+import net.createmod.catnip.math.Pointing;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.base.RotatedPillarKineticBlock;
 import net.minecraft.core.BlockPos;
@@ -61,14 +65,46 @@ final class CrankLeashScenario {
         });
     }
 
+    // Use Create's own row merging, matrix orientation and recipe manager on each loader.
+    private static ItemStack craftGin(ServerLevel level, boolean bearing) {
+        GroupedItems matrix = new GroupedItems();
+        for (String row : new String[]{" BWB ", " GSG ", "WWCWW", " GMG ", " AAA "}) {
+            GroupedItems line = new GroupedItems();
+            for (char cell : row.toCharArray()) {
+                var next = new GroupedItems(switch (cell) {
+                    case 'B' -> AllItems.BRASS_SHEET.asStack();
+                    case 'W' -> new ItemStack(Items.SPRUCE_LOG);
+                    case 'G' -> AllBlocks.LARGE_COGWHEEL.asStack();
+                    case 'S' -> AllBlocks.SHAFT.asStack();
+                    case 'C' -> BlockRegister.HORSE_CRANK.asStack();
+                    case 'M' -> bearing ? AllBlocks.MECHANICAL_BEARING.asStack() : ItemStack.EMPTY;
+                    case 'A' -> AllBlocks.ANDESITE_CASING.asStack();
+                    default -> ItemStack.EMPTY;
+                });
+                line.mergeOnto(next, Pointing.RIGHT);
+                line = next;
+            }
+            matrix.mergeOnto(line, Pointing.DOWN);
+            matrix = line;
+        }
+        return RecipeGridHandler.tryToApplyRecipe(level, matrix);
+    }
+
     static void team(GameTestHelper helper, Player player) {
+        var output = craftGin(helper.getLevel(), true);
+        helper.assertTrue(output != null && output.is(BlockRegister.HORSE_GIN.get().asItem())
+                && output.getCount() == 1, "Mechanical Crafter matrix must assemble one gin");
+        var incomplete = craftGin(helper.getLevel(), false);
+        helper.assertTrue(incomplete == null || incomplete.isEmpty(), "Missing bearing must not craft");
         BlockPos center = new BlockPos(12, 3, 12);
         for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) {
             BlockPos floor = center.offset(x, -1, z);
-            helper.setBlock(floor, Blocks.ICE);
+            helper.setBlock(floor, Math.abs(x) <= 1 && Math.abs(z) <= 1 ? Blocks.POLISHED_ANDESITE : Blocks.ICE);
             helper.setBlock(floor.above(), Blocks.AIR);
             helper.setBlock(floor.above(2), Blocks.AIR);
         }
+        helper.setBlock(center.below(), AllBlocks.SHAFT.getDefaultState()
+                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Y));
         helper.setBlock(center, BlockRegister.HORSE_GIN.get());
         var pos = helper.absolutePos(center);
         var level = helper.getLevel();
@@ -104,13 +140,45 @@ final class CrankLeashScenario {
             }
             helper.assertTrue(copy.engineFor(cows[1].getUUID()).attachmentMode()
                     == net.steampn.createhorsepower.content.attachment.AttachmentMode.YOKE, "Lost yoke mode");
+            var packet = new net.minecraft.nbt.CompoundTag();
+            gin.writeArms(packet, true);
+            copy.setLevel(level);
+            copy.readArms(packet, true);
+            for (int arm = 0; arm < 4; arm++) {
+                helper.assertTrue(copy.sweepWorker(arm) != null && copy.sweepMoving(arm),
+                        "Render packet failed to identify working sweep " + arm);
+            }
         });
         helper.runAfterDelay(40, () -> {
             helper.assertTrue(gin.getGeneratedSpeed() > 0, "Gin stalled");
+            assertPowered(helper, gin, center.below(), "with four sweeps");
             float capacity = gin.calculateAddedStressCapacity();
-            helper.assertTrue(capacity > 0, "Missing team stress");
+            float sum = 0, slowest = Float.POSITIVE_INFINITY;
+            for (int j = 0; j < 4; j++) {
+                var arm = gin.engineFor(cows[j].getUUID());
+                helper.assertTrue(arm.getWorkerRadius() == 4.5f, "Unexpected sweep radius");
+                sum += arm.outputStress();
+                slowest = Math.min(slowest, Math.abs(arm.generatedSpeed()));
+            }
+            helper.assertTrue(capacity > 0 && Math.abs(capacity * gin.getGeneratedSpeed() - sum) < .1f
+                    && gin.getGeneratedSpeed() == slowest, "Gearing or total capacity mismatch");
             gin.engineFor(cows[1].getUUID()).detachWorker(true);
             helper.assertTrue(gin.occupied() == 3 && gin.calculateAddedStressCapacity() < capacity, "Capacity did not fall");
+        });
+        helper.runAfterDelay(50, () -> helper.setBlock(center.offset(4, 3, 0), Blocks.STONE));
+        helper.runAfterDelay(65, () -> {
+            helper.assertTrue(gin.getGeneratedSpeed() == 0 && gin.statusLine().contains("Sweep obstructed"),
+                    "Overhead obstruction must stop the gin");
+            helper.setBlock(center.offset(4, 3, 0), Blocks.AIR);
+        });
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(gin.getGeneratedSpeed() > 0, "Clearing the sweep must restore power");
+            helper.setBlock(center.offset(1, -1, 1), Blocks.AIR);
+        });
+        helper.runAfterDelay(95, () -> {
+            helper.assertTrue(gin.getGeneratedSpeed() == 0 && gin.statusLine().contains("foundation"),
+                    "A missing support must stop the gin");
+            helper.setBlock(center.offset(1, -1, 1), Blocks.POLISHED_ANDESITE);
         });
         helper.runAfterDelay(125, () -> {
             helper.assertTrue(gin.occupied() == 3 && gin.getGeneratedSpeed() > 0, "Independent worker loss");

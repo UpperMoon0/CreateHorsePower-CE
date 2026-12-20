@@ -2,7 +2,7 @@
 
 Create Horse Power CE adds animal-powered rotational generation to Create. Attach an eligible worker to a Horse Crank, prepare a valid circular track, and feed the resulting RPM and stress capacity into a Create kinetic network.
 
-**Horse Gin beta** — Use one worker on the Horse Crank or up to four on the new Horse Gin. The gin combines torque through a central vertical shaft. See [Setup, pack settings and migration](docs/MACHINES.md) for the walking ring, equipment, defaults and worked examples.
+**Horse Gin beta** — Use one worker on the Horse Crank or up to four on the new Horse Gin. Build the gin in a 5×5 Mechanical Crafter matrix. Four overhead sweeps deliver 2.5× combined stress through the vertical shaft at the slowest worker’s RPM by default. See [Setup, pack settings and migration](docs/MACHINES.md) for the walking ring, equipment, defaults and worked examples.
 
 **Mixed-path upgrade:** Starting with the next release, all evaluation modes distinguish unsupported *walkable* blocks (zero efficiency contribution) from air holes, liquids, and obstructed floors (the crank stops; workers do not teleport into them). **Existing server worlds keep their saved `minimumCoverage = 1.0`.** To enable incomplete but safely walkable paths after updating, change `minimumCoverage` to `0.0` in the Horse Power server config; new configs default to `0.0`. One recognized tile cannot give full power in any evaluation mode.
 

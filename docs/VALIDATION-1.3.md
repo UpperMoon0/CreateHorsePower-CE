@@ -9,10 +9,16 @@ Based on PR #35 at `ddd928902a80cf87640c13699f1e25128ce0ca23`, including the mer
 | Empty crank inspection | The Discord log stops after the no-worker line. The old format string applied integer conversion to a float. InspectTest covers empty and fractional values. | No original pack or physical player command run. |
 | [Stationary horse or cow, #33](https://github.com/UpperMoon0/CreateHorsePower-CE/issues/33) | CrankLeashScenario exercises a cow on a dirt path stepping up onto full blocks, checks a second worker is rejected, and checks rotational power. Horse movement cases exercise full laps, initial overlap and collision recovery. | Original pack interactions and saved coverage settings are unknown. |
 | Leads detaching | Crank-specific knot survival with the fence tag missing, a vanilla unsupported control, shaft power and explicit cleanup after 100 ticks. Yoke tested beside vanilla leads. | The reporter also saw lead failures away from the crank. The responsible external mod has not been established. |
-| Gin | Fourth and fifth attachment, independent owner identity, NBT round trip, yoke state, partial stress reduction, remaining workers continuing, removal cleanup. | In-memory NBT round trip. A fresh-JVM gin restart with partial chunk loading remains untested. |
+| Gin | Create recipe grid including a missing-bearing control, vertical shaft power, support and sweep obstruction recovery, worker render packet identity, fourth and fifth attachment, independent owner identity, NBT round trip, yoke state, partial stress reduction, remaining workers continuing, removal cleanup. | Recipe matching used Createâ€™s grid handler. Physical crafter routing and a powered crafting wall were not playtested. In-memory NBT round trip. A fresh-JVM gin restart with partial chunk loading remains untested. |
 | Pack settings | Unit cases cover defaults, crank hard limit, weight/rank math, missing traits, clamp behavior and invalid limits. | A custom pack running a full shift and feeding cycle still needs playtesting. |
 | Optional integrations | Framework API compilation, packaged plugin and Ponder classes, shared probes for KubeJS. | Dragn, Replete, Icy and Oxhauler were not tested in a live optional-mod matrix for this build. |
 | Client | Packaged geometry, angle limits, item texture references, recipes, attachment profiles, loot and registration classes checked by scripts/verify_compat_jar.py. | Render alignment, localization, Ponder playback, display formatting and Jade need in-client review. |
+
+## Overhead sweep rendering
+
+The stationary bed and spindle, the inventory miniature and the 18 additional partial models use integer UV rectangles. The packaged check matches the dimensions of every face to its UV rectangle, including quarter-turn texture rotation. The local texture check also sampled all 876 face rectangles against Minecraft and Create on each loader and found no transparent texels. The small inventory representation is a separate model because the full assembly exceeds the vanilla JSON element bounds.
+
+For client acceptance, compare rendering with Flywheel enabled and disabled. Attach one worker on each side, watch for drift over two laps, then detach the first worker. Confirm that its crossbar disappears, the other traces remain connected, and the assembly stays visible with only a tip on screen. Test both the 3 and 6 block custom radii. The static preview uses all four crossbars with example trace lengths and omits the animals.
 
 ## Regression suite
 

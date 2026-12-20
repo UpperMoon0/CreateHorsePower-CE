@@ -245,6 +245,7 @@ public final class HorseCrankInteractions {
         }
 
         if (target.engineFor(mob.getUUID()).isAssignedWorker(mob.getUUID())) return Outcome.FAIL;
+        if (target.isGin()) slot = target.nearestVacantArm(mob);
         UUID targetCrankUuid = slot.crankInstanceUuid();
         if (WorkerAttachmentControl.hasForeignMarker(mob, pos, targetCrankUuid)) {
             CHPDiagnostics.event("attach_rejected", level, pos, targetCrankUuid, mob,

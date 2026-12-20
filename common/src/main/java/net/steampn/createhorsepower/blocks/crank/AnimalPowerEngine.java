@@ -102,7 +102,7 @@ public class AnimalPowerEngine {
         String state = resting() ? "rest " + restTicks : !workerResolved ? "unloaded"
                 : scriptVetoed ? "vetoed" : !workerEligible ? "ineligible" : !hasValidWorkingBlocks ? "invalid path"
                 : isWorking ? "working" : "idle";
-        return String.format(java.util.Locale.ROOT, "%s [%s] RPM ×%.2f SU ×%.2f", cachedWorkerName, state, traitRpm, traitStress);
+        return String.format(java.util.Locale.ROOT, "%s [%s] RPM Ãƒâ€”%.2f SU Ãƒâ€”%.2f", cachedWorkerName, state, traitRpm, traitStress);
     }
     private int workTicks;
     private int restTicks;
@@ -563,6 +563,11 @@ public class AnimalPowerEngine {
             needsLegacyDirectionResolution = true;
         }
 
+        if (clientPacket && !compound.hasUUID("WorkerUUID")) {
+            workerUuid = null;
+            lastKnownWorkerPos = null;
+            assignments.clear();
+        }
         if (compound.hasUUID("WorkerUUID")) {
             workerUuid = compound.getUUID("WorkerUUID");
         }
@@ -684,12 +689,7 @@ public class AnimalPowerEngine {
         this.workerResolved = true;
         this.workerEligible = profile.isValid();
         this.workerOrbitAngle = Double.NaN;
-        double movementAttribute = worker.getAttributes().hasAttribute(Attributes.MOVEMENT_SPEED)
-                ? worker.getAttributeValue(Attributes.MOVEMENT_SPEED)
-                : WorkerStats.DEFAULT_SPEED_REF;
-        this.visualGroundSpeed = WorkerOrbitMovement.groundSpeedBlocksPerSecond(
-                movementAttribute, CHPApi.config().workerGroundSpeedScale(),
-                CHPApi.config().minWorkerGroundSpeed(), CHPApi.config().maxWorkerGroundSpeed());
+        this.visualGroundSpeed = walkingSpeed(worker);
 
         applyProfile(worker, profile);
 
@@ -1558,18 +1558,25 @@ public class AnimalPowerEngine {
         BlockPos pos = host.pos();
         double centerX = pos.getX() + 0.5D;
         double centerZ = pos.getZ() + 0.5D;
-        double speedAttribute = mob.getAttributes().hasAttribute(Attributes.MOVEMENT_SPEED)
-                ? mob.getAttributeValue(Attributes.MOVEMENT_SPEED)
-                : WorkerStats.DEFAULT_SPEED_REF;
-        double groundSpeed = WorkerOrbitMovement.groundSpeedBlocksPerSecond(
-                speedAttribute, CHPApi.config().workerGroundSpeedScale(),
-                CHPApi.config().minWorkerGroundSpeed(), CHPApi.config().maxWorkerGroundSpeed());
+        double groundSpeed = walkingSpeed(mob);
         double angularDelta = WorkerOrbitMovement.angularDeltaPerTick(
                 groundSpeed, workerRadius, generationDirection);
         double currentAngle = WorkerOrbitMovement.angleFromPosition(
                 mob.getX(), mob.getZ(), centerX, centerZ);
         return WorkerOrbitMovement.canMoveToAngle(
                 mob, centerX, centerZ, workerRadius, currentAngle + angularDelta);
+    }
+
+    double walkingStep() {
+        if (cachedWorkerMob == null) return Double.POSITIVE_INFINITY;
+        return WorkerOrbitMovement.angularDeltaPerTick(walkingSpeed(cachedWorkerMob), workerRadius, 1);
+    }
+
+    private static double walkingSpeed(Mob mob) {
+        double speed = mob.getAttributes().hasAttribute(Attributes.MOVEMENT_SPEED)
+                ? mob.getAttributeValue(Attributes.MOVEMENT_SPEED) : WorkerStats.DEFAULT_SPEED_REF;
+        return WorkerOrbitMovement.groundSpeedBlocksPerSecond(speed, CHPApi.config().workerGroundSpeedScale(),
+                CHPApi.config().minWorkerGroundSpeed(), CHPApi.config().maxWorkerGroundSpeed());
     }
 
     private void moveWorkerTo(Mob mob) {
@@ -1584,13 +1591,7 @@ public class AnimalPowerEngine {
         double centerZ = pos.getZ() + 0.5;
 
         double direction = Math.signum(speed);
-        double movementAttribute = mob.getAttributes().hasAttribute(Attributes.MOVEMENT_SPEED)
-                ? mob.getAttributeValue(Attributes.MOVEMENT_SPEED)
-                : WorkerStats.DEFAULT_SPEED_REF;
-        visualGroundSpeed = WorkerOrbitMovement.groundSpeedBlocksPerSecond(
-                movementAttribute,
-                CHPApi.config().workerGroundSpeedScale(),
-                CHPApi.config().minWorkerGroundSpeed(), CHPApi.config().maxWorkerGroundSpeed());
+        visualGroundSpeed = walkingSpeed(mob);
         double angularDelta = WorkerOrbitMovement.angularDeltaPerTick(
                 visualGroundSpeed, workerRadius, direction);
         controlWorkerAi(mob);

@@ -1,0 +1,68 @@
+{
+  "textures": {
+    "particle": "minecraft:block/polished_andesite",
+    "stone": "minecraft:block/polished_andesite",
+    "wood": "minecraft:block/stripped_spruce_log",
+    "oak": "minecraft:block/oak_planks",
+    "metal": "minecraft:block/iron_block",
+    "brass": "create:block/brass_block",
+    "dark": "minecraft:block/polished_deepslate",
+    "shaft": "create:block/axis",
+    "leather": "minecraft:block/brown_terracotta",
+    "timber": "minecraft:block/stripped_dark_oak_log"
+  },
+  "elements": [
+    {
+      "name": "brass",
+      "from": [1, 14, 1],
+      "to": [15, 16, 15],
+      "faces": {
+        "north": {"texture": "#brass", "uv": [0, 0, 14, 2]},
+        "south": {"texture": "#brass", "uv": [0, 0, 14, 2]},
+        "west": {"texture": "#brass", "uv": [0, 0, 14, 2]},
+        "east": {"texture": "#brass", "uv": [0, 0, 14, 2]},
+        "up": {"texture": "#brass", "uv": [0, 0, 14, 14]},
+        "down": {"texture": "#brass", "uv": [0, 0, 14, 14]}
+      }
+    },
+    {
+      "name": "wood",
+      "from": [2, 16, 2],
+      "to": [14, 24, 14],
+      "faces": {
+        "north": {"texture": "#wood", "uv": [2, 4, 14, 12]},
+        "south": {"texture": "#wood", "uv": [2, 4, 14, 12]},
+        "west": {"texture": "#wood", "uv": [2, 4, 14, 12]},
+        "east": {"texture": "#wood", "uv": [2, 4, 14, 12]},
+        "up": {"texture": "#wood", "uv": [2, 2, 14, 14]},
+        "down": {"texture": "#wood", "uv": [2, 2, 14, 14]}
+      }
+    },
+    {
+      "name": "dark",
+      "from": [1, 24, 1],
+      "to": [15, 26, 15],
+      "faces": {
+        "north": {"texture": "#dark", "uv": [0, 0, 14, 2]},
+        "south": {"texture": "#dark", "uv": [0, 0, 14, 2]},
+        "west": {"texture": "#dark", "uv": [0, 0, 14, 2]},
+        "east": {"texture": "#dark", "uv": [0, 0, 14, 2]},
+        "up": {"texture": "#dark", "uv": [0, 0, 14, 14]},
+        "down": {"texture": "#dark", "uv": [0, 0, 14, 14]}
+      }
+    },
+    {
+      "name": "brass",
+      "from": [2, 26, 2],
+      "to": [14, 28, 14],
+      "faces": {
+        "north": {"texture": "#brass", "uv": [0, 0, 12, 2]},
+        "south": {"texture": "#brass", "uv": [0, 0, 12, 2]},
+        "west": {"texture": "#brass", "uv": [0, 0, 12, 2]},
+        "east": {"texture": "#brass", "uv": [0, 0, 12, 2]},
+        "up": {"texture": "#brass", "uv": [0, 0, 12, 12]},
+        "down": {"texture": "#brass", "uv": [0, 0, 12, 12]}
+      }
+    }
+  ]
+}

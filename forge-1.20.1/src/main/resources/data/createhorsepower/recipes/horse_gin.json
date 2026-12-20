@@ -1,25 +1,38 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
   "pattern": [
-    " W ",
-    "GCG",
-    "AAA"
+    " BWB ",
+    " GSG ",
+    "WWCWW",
+    " GMG ",
+    " AAA "
   ],
   "key": {
-    "W": {
-      "item": "minecraft:oak_log"
+    "B": {
+      "item": "create:brass_sheet"
     },
     "G": {
       "item": "create:large_cogwheel"
     },
-    "C": {
-      "item": "createhorsepower:horse_crank"
+    "S": {
+      "item": "create:shaft"
+    },
+    "M": {
+      "item": "create:mechanical_bearing"
     },
     "A": {
-      "item": "create:andesite_alloy"
+      "item": "create:andesite_casing"
+    },
+    "W": {
+      "tag": "minecraft:logs"
+    },
+    "C": {
+      "item": "createhorsepower:horse_crank"
     }
   },
   "result": {
-    "item": "createhorsepower:horse_gin"
+    "item": "createhorsepower:horse_gin",
+    "count": 1
   }
 }

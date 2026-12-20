@@ -1,0 +1,29 @@
+{
+  "textures": {
+    "particle": "minecraft:block/polished_andesite",
+    "stone": "minecraft:block/polished_andesite",
+    "wood": "minecraft:block/stripped_spruce_log",
+    "oak": "minecraft:block/oak_planks",
+    "metal": "minecraft:block/iron_block",
+    "brass": "create:block/brass_block",
+    "dark": "minecraft:block/polished_deepslate",
+    "shaft": "create:block/axis",
+    "leather": "minecraft:block/brown_terracotta",
+    "timber": "minecraft:block/stripped_dark_oak_log"
+  },
+  "elements": [
+    {
+      "name": "wood",
+      "from": [8, -2, 6],
+      "to": [24, 2, 10],
+      "faces": {
+        "north": {"texture": "#wood", "uv": [6, 0, 10, 16], "rotation": 90},
+        "south": {"texture": "#wood", "uv": [6, 0, 10, 16], "rotation": 90},
+        "west": {"texture": "#wood", "uv": [6, 6, 10, 10]},
+        "east": {"texture": "#wood", "uv": [6, 6, 10, 10]},
+        "up": {"texture": "#wood", "uv": [6, 0, 10, 16], "rotation": 90},
+        "down": {"texture": "#wood", "uv": [6, 0, 10, 16], "rotation": 90}
+      }
+    }
+  ]
+}
