@@ -1,6 +1,8 @@
 # Create Horse Power — Community Edition
 
-The Horse Crank takes one worker. A Horse Gin combines up to four workers on a larger ring.
+**1.3 beta preview** — The Horse Gin shown in the gallery uses up to four animals. It requires the 1.3 beta and is absent from 1.2 releases. The Horse Crank keeps its single worker.
+
+Craft the gin in a 5 × 5 Mechanical Crafter layout. Leave four blocks of headroom over an 11 × 11 walking area and surround the central output shaft with eight sturdy supports. See the machine guide bundled with the beta source for the matrix and pack settings.
 
 **Create Horse Power CE** brings animal-powered rotational generation to Create. Attach an eligible worker to a Horse Crank, build a valid circular path, and power early Create machines without advanced generators.
 

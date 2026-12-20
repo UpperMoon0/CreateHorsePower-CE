@@ -1,4 +1,4 @@
-# Horse Crank and Horse Gin Â· 1.3.0-beta.1
+# Horse Crank and Horse Gin Â· 1.3.0-beta.2
 
 ## First installation
 
@@ -94,6 +94,8 @@ For gin output, rank active positive contributions in physical slot order, start
 **Comparator modes.** Efficiency retains the existing 10 at 100% for a working track and zero when stopped. Workers counts reserved slots including unloaded ones. Working gives 15 for nonzero generation. RPM rounds absolute output and saturates at 15. Rest gives 15 during any mandatory break. The Display Link source combines machine type, occupancy, RPM, SU, efficiency, redstone mode and per-worker state.
 
 ## Packs and upgrades
+
+- If the gin shows only its foundation and spindle with Flywheel enabled, update the client to beta.2. Match the server and client versions. The renderer change requires no new recipe, configuration or world conversion.
 
 - Before loading a previous beta gin, clear the overhead space and add eight supports. To retain the previous balance override the gin with `{"radius":4,"speed":0.5,"stress":1.5}`. The foundation and clearance checks still apply.
 
