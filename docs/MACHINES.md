@@ -1,4 +1,4 @@
-# Horse Crank and Horse Gin Â· 1.3.0-beta.2
+# Horse Crank and Horse Gin Â· 1.3.0-beta.3
 
 ## First installation
 
@@ -95,7 +95,7 @@ For gin output, rank active positive contributions in physical slot order, start
 
 ## Packs and upgrades
 
-- If the gin shows only its foundation and spindle with Flywheel enabled, update the client to beta.2. Match the server and client versions. The renderer change requires no new recipe, configuration or world conversion.
+- If the gin shows only its foundation and spindle with Flywheel enabled, update the client to beta.2 or later. Match the server and client versions. The renderer change requires no new recipe, configuration or world conversion.
 
 - Before loading a previous beta gin, clear the overhead space and add eight supports. To retain the previous balance override the gin with `{"radius":4,"speed":0.5,"stress":1.5}`. The foundation and clearance checks still apply.
 

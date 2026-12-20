@@ -84,6 +84,8 @@ def main() -> int:
         if result.get("status") != "PASS" or result.get("phase") != phase or result.get("icy") != args.icy:
             raise RuntimeError(f"{phase} probe failed: {result}")
         for i in range(2):
+            if int(result.get(f"worker.{i}.sampleTick", "0")) < 60:
+                raise RuntimeError(f"Premature worker sample: {result}")
             if int(result.get(f"worker.{i}.tickDelta", "0")) < 20 or float(result.get(f"worker.{i}.displacement", "0")) <= 0.02 or abs(float(result.get(f"worker.{i}.rpm", "0"))) <= 0.01:
                 raise RuntimeError(f"Missing actual worker tick/orbit/output evidence: {result}")
         results.append(result)
