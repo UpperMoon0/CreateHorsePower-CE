@@ -178,6 +178,25 @@ final class CrankLeashScenario {
         helper.runAfterDelay(65, () -> {
             helper.assertTrue(gin.getGeneratedSpeed() == 0 && gin.statusLine().contains("Sweep obstructed"),
                     "Overhead obstruction must stop the gin");
+            // Recreate a saved owner whose live entity returns after shutdown.
+            var idle = gin.engineFor(cows[0].getUUID());
+            cows[0].setNoAi(false);
+            idle.controlWorkerAiForTesting(cows[0]);
+            var tag = new net.minecraft.nbt.CompoundTag();
+            idle.write(tag, false);
+            idle.read(tag, false);
+            helper.assertTrue(cows[0].isNoAi() && !idle.isWorking(), "Expected saved idle AI ownership");
+            // Simulate a veto reaching its retry deadline on another sweep.
+            var veto = gin.engineFor(cows[2].getUUID());
+            var retry = new net.minecraft.nbt.CompoundTag();
+            veto.write(retry, true);
+            retry.putBoolean("ScriptVetoed", true);
+            veto.read(retry, true);
+        });
+        helper.runAfterDelay(66, () -> {
+            helper.assertTrue(!cows[0].isNoAi(), "Idle reload must release owned AI suppression");
+            helper.assertTrue(!gin.engineFor(cows[2].getUUID()).isWorking() && gin.getGeneratedSpeed() == 0,
+                    "A script retry must not bypass an obstructed sweep");
             helper.setBlock(center.offset(4, 3, 0), Blocks.AIR);
         });
         helper.runAfterDelay(80, () -> {

@@ -41,7 +41,7 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
             float w = value.getAsFloat();
             if (!Float.isFinite(w) || w <= 0 || w > 8 || weights.size() >= 4)
                 throw new IllegalArgumentException("Expected up to four positive weights <= 8");
-            weights.add(w);
+            weights.add(gin ? w : 1f);
         }
         while (weights.size() < 4) weights.add(1f);
         var traits = new java.util.ArrayList<Trait>();

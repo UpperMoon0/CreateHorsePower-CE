@@ -1090,8 +1090,15 @@ public class AnimalPowerEngine {
             CHPApi.scripts().fireWorkStarted(cachedWorkerMob, host.pos(), level);
             CHPDiagnostics.event("work_started", level, host.pos(), crankInstanceUuid, cachedWorkerMob,
                     "mechanical_rpm=" + generatedSpeed() + " path_efficiency=" + efficiencyPercent);
-        } else if (!canWork && wasWorking) {
-            stopWorking();
+        } else if (!canWork) {
+            if (wasWorking) {
+                stopWorking();
+            } else {
+                // An idle reservation may still own a suppressed mob after a
+                // world reload or a delayed entity load. Keep the veto deadline.
+                workerOrbitAngle = Double.NaN;
+                restoreWorkerAi();
+            }
         }
 
         if (wasWorking != this.isWorking) {

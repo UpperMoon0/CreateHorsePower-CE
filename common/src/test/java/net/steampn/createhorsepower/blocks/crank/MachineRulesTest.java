@@ -10,7 +10,8 @@ class MachineRulesTest {
     }
 
     @Test void defaultsAndOneWorkerInvariant() {
-        var crank = rules(false, "{slots:4}");
+        var crank = rules(false, "{slots:4,weights:[2]}");
+        assertEquals(1f, crank.weight(0, 0));
         assertEquals(1, crank.slots());
         assertEquals(0, crank.shift());
         assertEquals(1, crank.speed());
