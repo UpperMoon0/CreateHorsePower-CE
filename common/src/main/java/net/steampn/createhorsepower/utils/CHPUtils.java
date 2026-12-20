@@ -184,7 +184,7 @@ public class CHPUtils {
             return dropLead;
         }
 
-        UUID crankUuid = crank.engine().crankInstanceUuid();
+        UUID crankUuid = crank.engineFor(workerUuid).crankInstanceUuid();
         dropLead = DeferredDetachStore.effectiveDropPolicy(existing, crankPos, crankUuid, dropLead);
         if (loaded instanceof Mob mob && !mob.isRemoved()) {
             // This helper releases only the physical leash, not a consumed
@@ -193,14 +193,14 @@ public class CHPUtils {
             if (existing != null && existing.matches(crankPos, crankUuid) && existing.dropLead()) {
                 CHPApi.deferredDetaches().remove(level, workerUuid);
             }
-            crank.engine().consumeDeferredDetachPolicy(workerUuid);
+            crank.engineFor(workerUuid).consumeDeferredDetachPolicy(workerUuid);
             return dropLead;
         }
 
         if (existing != null && !existing.matches(crankPos, crankUuid)) {
             // A stale/foreign crank must not replace the authoritative detach
             // intent of the crank that actually owned this unloaded worker.
-            crank.engine().consumeDeferredDetachPolicy(workerUuid);
+            crank.engineFor(workerUuid).consumeDeferredDetachPolicy(workerUuid);
             CHPDiagnostics.event("deferred_detach_preserved", level, crankPos, crankUuid, null,
                     "worker_uuid=" + workerUuid + " existing_crank=" + existing.crankUuid()
                             + " existing_dropLead=" + existing.dropLead());
@@ -212,7 +212,7 @@ public class CHPUtils {
                 workerUuid,
                 new DeferredDetachStore.Entry(crankPos, crankUuid, dropLead)
         );
-        crank.engine().consumeDeferredDetachPolicy(workerUuid);
+        crank.engineFor(workerUuid).consumeDeferredDetachPolicy(workerUuid);
         CHPDiagnostics.event("deferred_detach_persisted", level, crankPos, crankUuid, null,
                 "worker_uuid=" + workerUuid + " dropLead=" + dropLead);
         return dropLead;

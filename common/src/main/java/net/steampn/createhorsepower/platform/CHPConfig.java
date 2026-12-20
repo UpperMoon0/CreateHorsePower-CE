@@ -15,6 +15,9 @@ import net.steampn.createhorsepower.content.stats.WorkerStats;
  * Each platform installs its implementation during mod construction.
  */
 public interface CHPConfig {
+    default double attribute(net.minecraft.world.entity.Mob mob, net.minecraft.resources.ResourceLocation id) {
+        return Double.NaN;
+    }
     int baseCreatureRpm();
 
     int smallCreatureStress();

@@ -23,6 +23,8 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
         if (!(accessor.getBlockEntity() instanceof HorseCrankTileEntity crank)) return;
         boolean hasWorker = accessor.getBlockState().getValue(HorseCrankBlock.HAS_WORKER);
         data.putBoolean("HasWorker", hasWorker);
+        data.putString("ArmStatus", crank.workerDetails(false));
+        if (crank.isGin()) data.putString("Gin", crank.statusLine());
         data.putBoolean("StoppedRedstone", crank.isStoppedByRedstone());
         data.putBoolean("WorkerResolved", crank.isWorkerResolved());
         data.putBoolean("WorkerEligible", crank.isWorkerEligible());
@@ -44,6 +46,9 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
     public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
         CompoundTag data = accessor.getServerData();
         if (!data.contains("HasWorker")) return;
+        if (data.contains("Gin")) tooltip.add(Component.literal(data.getString("Gin")));
+        data.getString("ArmStatus").lines().forEach(line -> tooltip.add(Component.literal(line)));
+        if (data.contains("Gin")) return;
 
         boolean hasWorker = data.getBoolean("HasWorker");
         if (!hasWorker) {

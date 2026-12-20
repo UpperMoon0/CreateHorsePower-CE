@@ -1,0 +1,12 @@
+{
+  "items": [
+    "createhorsepower:yoke"
+  ],
+  "mode": "yoke",
+  "machines": [
+    "createhorsepower:horse_gin"
+  ],
+  "consume_on_attach": true,
+  "drop_on_detach": true,
+  "output_multiplier": 1.15
+}

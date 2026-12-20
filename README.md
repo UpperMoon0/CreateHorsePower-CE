@@ -2,6 +2,8 @@
 
 Create Horse Power CE adds animal-powered rotational generation to Create. Attach an eligible worker to a Horse Crank, prepare a valid circular track, and feed the resulting RPM and stress capacity into a Create kinetic network.
 
+**Horse Gin beta** — Use one worker on the Horse Crank or up to four on the new Horse Gin. Build the gin in a 5×5 Mechanical Crafter matrix. Four overhead sweeps deliver 2.5× combined stress through the vertical shaft at the slowest worker’s RPM by default. See [Setup, pack settings and migration](docs/MACHINES.md) for the walking ring, equipment, defaults and worked examples.
+
 **Mixed-path upgrade:** Starting with the next release, all evaluation modes distinguish unsupported *walkable* blocks (zero efficiency contribution) from air holes, liquids, and obstructed floors (the crank stops; workers do not teleport into them). **Existing server worlds keep their saved `minimumCoverage = 1.0`.** To enable incomplete but safely walkable paths after updating, change `minimumCoverage` to `0.0` in the Horse Power server config; new configs default to `0.0`. One recognized tile cannot give full power in any evaluation mode.
 
 This is an independent, community-maintained fork of [SteamPunkNation/CreateHorsePower](https://github.com/SteamPunkNation/CreateHorsePower). It retains the `createhorsepower` mod ID for saved-world compatibility; **do not install CE and the original mod together**.
@@ -12,7 +14,7 @@ CE maintains **Forge** and **NeoForge** builds. Create and the matching Minecraf
 
 The core behavior—worker profiles, path evaluation, redstone modes, commands and goggles tooltips—is shared. Some integrations differ by loader; refer to the [feature compatibility matrix](docs/COMPATIBILITY.md).
 
-Optional integrations include **Jade** on both loaders, **KubeJS** scripting and Data Maps on NeoForge, and **TerraFirmaCraft** worker/path defaults. **Icy's Better Horses** supplies additional breeds while preserving its ownership and transport rules; see the [Icy integration contract](docs/icy-better-horses.md). **Create: Bionics** adds the fully assembled and fueled Oxhauler as an eligible draft worker without making Bionics mandatory; see the [Bionics integration contract](docs/create-bionics.md). These optional integrations do not ship bundled third-party mod jars.
+Optional integrations include **Jade** on both loaders, **KubeJS** scripting on both loaders and Data Maps on NeoForge, and **TerraFirmaCraft** worker/path defaults. **Icy's Better Horses** supplies additional breeds while preserving its ownership and transport rules; see the [Icy integration contract](docs/icy-better-horses.md). **Create: Bionics** adds the fully assembled and fueled Oxhauler as an eligible draft worker without making Bionics mandatory; see the [Bionics integration contract](docs/create-bionics.md). These optional integrations do not ship bundled third-party mod jars.
 
 ## Gameplay
 
@@ -28,7 +30,7 @@ Cranks persist assigned workers and recover durable ownership/leash state safely
 
 ## Packmakers and modders
 
-The [Packmaker and Modder Guide](docs/PACKMAKERS.md) describes the shared datapack worker/path/profile APIs, machine-specific output, attachment modes and selection tags, configuration, precedence, and loader-specific KubeJS and Data Map behavior. Vanilla leads work without a pack. `harness`, `yoke` and `virtual_tether` are supported framework backends; packs or companion mods provide the corresponding items/profiles.
+The [Packmaker and Modder Guide](docs/PACKMAKERS.md) describes the shared datapack worker/path/profile APIs, machine-specific output, attachment modes and selection tags, configuration, precedence, and loader-specific KubeJS and Data Map behavior. Vanilla leads work without a pack. CE includes a work harness and draft yoke. Packs can define additional attachments and virtual tethers.
 
 The default worker and path definitions are bundled fallbacks, not forced pack overrides. Explicit pack profiles take precedence as described in the guide. TerraFirmaCraft compatibility also uses opt-in registry-aware fallbacks rather than a hard runtime dependency.
 

@@ -75,6 +75,8 @@ public final class BuiltinProfiles {
     // CHP's compile/runtime dependency graph. TFC 1.20.x and 1.21.x register
     // horse, donkey and mule under these stable IDs.
     private static final Map<String, WorkerStats> OPTIONAL_WORKERS = Map.ofEntries(
+            Map.entry("dragnlivestock:o_horse", HORSE),
+            Map.entry("dragnlivestock:o_cow", COW),
             Map.entry("tfc:horse", HORSE),
             Map.entry("tfc:donkey", DONKEY),
             Map.entry("tfc:mule", MULE),
@@ -84,9 +86,12 @@ public final class BuiltinProfiles {
             // TFC 1.21.x camel variants extend vanilla Camel through AbstractCamel.
             Map.entry("tfc:dromedary_camel", CAMEL),
             Map.entry("tfc:bactrian_camel", CAMEL),
+            Map.entry("createbionics:replete", BIONICS_OXHAULER),
             Map.entry("createbionics:oxhauler", BIONICS_OXHAULER));
 
     private static final Map<String, WorkerTier> OPTIONAL_WORKER_TIERS = Map.ofEntries(
+            Map.entry("dragnlivestock:o_horse", WorkerTier.LARGE),
+            Map.entry("dragnlivestock:o_cow", WorkerTier.MEDIUM),
             Map.entry("tfc:horse", WorkerTier.LARGE),
             Map.entry("tfc:donkey", WorkerTier.LARGE),
             Map.entry("tfc:mule", WorkerTier.LARGE),
@@ -95,6 +100,7 @@ public final class BuiltinProfiles {
             Map.entry("tfc:sheep", WorkerTier.MEDIUM),
             Map.entry("tfc:dromedary_camel", WorkerTier.LARGE),
             Map.entry("tfc:bactrian_camel", WorkerTier.LARGE),
+            Map.entry("createbionics:replete", WorkerTier.LARGE),
             Map.entry("createbionics:oxhauler", WorkerTier.LARGE));
 
     private static final Map<Block, PathStats> PATHS = Map.ofEntries(

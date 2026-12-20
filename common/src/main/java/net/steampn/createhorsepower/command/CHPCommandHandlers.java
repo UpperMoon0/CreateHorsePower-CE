@@ -31,6 +31,10 @@ import java.util.Optional;
  * objects to these handlers, so both versions print identical output.
  */
 public final class CHPCommandHandlers {
+    static String pathSummary(float efficiency, boolean valid, int invalid) {
+        return "Path Efficiency: " + Math.round(efficiency) + "% (Valid: " + valid + ", Invalid Tiles: " + invalid + ")";
+    }
+
 
     private CHPCommandHandlers() {}
 
@@ -56,7 +60,11 @@ public final class CHPCommandHandlers {
             return 0;
         }
 
-        source.sendSuccess(() -> Component.literal("=== Horse Crank Diagnostics (" + pos.toShortString() + ") ===").withStyle(ChatFormatting.GOLD), false);
+        if (crank instanceof net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity machine) {
+            source.sendSuccess(() -> Component.literal(machine.statusLine()), false);
+            machine.workerDetails(true).lines().forEach(line -> source.sendSuccess(() -> Component.literal(line), false));
+        }
+        source.sendSuccess(() -> Component.literal("=== Animal Power Diagnostics (" + pos.toShortString() + ") ===").withStyle(ChatFormatting.GOLD), false);
         source.sendSuccess(() -> Component.literal("Redstone Mode: ").withStyle(ChatFormatting.YELLOW)
                 .append(crank.getRedstoneMode().getDisplayName())
                 .append(" (Stopped: " + crank.isStoppedByRedstone() + ")"), false);
@@ -76,8 +84,7 @@ public final class CHPCommandHandlers {
             source.sendSuccess(() -> Component.literal("Worker: None attached").withStyle(ChatFormatting.GRAY), false);
         }
 
-        source.sendSuccess(() -> Component.literal(String.format("Path Efficiency: %d%% (Valid: %s, Invalid Tiles: %d)",
-                crank.getEfficiencyPercent(), crank.hasValidWorkingBlocks(), crank.getInvalidBlockCount())).withStyle(ChatFormatting.GREEN), false);
+        source.sendSuccess(() -> Component.literal(pathSummary(crank.getEfficiencyPercent(), crank.hasValidWorkingBlocks(), crank.getInvalidBlockCount())).withStyle(ChatFormatting.GREEN), false);
         source.sendSuccess(() -> Component.literal(String.format("Mechanical Output: %.2f RPM", crank.getGeneratedSpeed())).withStyle(ChatFormatting.BLUE), false);
         source.sendSuccess(() -> Component.literal(String.format("Visual Gait: %.2f blocks/s at radius %.2f",
                 crank.getVisualGroundSpeed(), crank.getWorkerRadius())).withStyle(ChatFormatting.AQUA), false);
@@ -92,7 +99,7 @@ public final class CHPCommandHandlers {
             String leash = holder == null ? "none"
                     : holder.getType().toString() + " @ " + holder.blockPosition().toShortString();
             source.sendSuccess(() -> Component.literal("Worker Type: " + workerType), false);
-            WorkerResolver.ResolvedWorker resolved = WorkerResolver.resolve(loadedWorker, "createhorsepower:horse_crank");
+            WorkerResolver.ResolvedWorker resolved = WorkerResolver.resolve(loadedWorker, crank.engine().machinePolicy().id().toString());
             source.sendSuccess(() -> Component.literal("Profile Source: " + resolved.source()), false);
             source.sendSuccess(() -> Component.literal("Machine Override: " + resolved.machineOverrideApplied()
                     + " (" + resolved.machineId() + ")"), false);

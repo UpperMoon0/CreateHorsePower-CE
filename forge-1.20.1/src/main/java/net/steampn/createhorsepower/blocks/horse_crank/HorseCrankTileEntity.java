@@ -19,13 +19,13 @@ public class HorseCrankTileEntity extends AbstractHorseCrankBlockEntity {
     @Override
     protected void write(CompoundTag compound, boolean clientPacket) {
         super.write(compound, clientPacket);
-        engine().write(compound, clientPacket);
+        writeArms(compound, clientPacket);
     }
 
     @Override
     protected void read(CompoundTag compound, boolean clientPacket) {
         super.read(compound, clientPacket);
-        engine().read(compound, clientPacket);
+        readArms(compound, clientPacket);
         markLoadedGeneratorForReconciliation(clientPacket);
     }
 }

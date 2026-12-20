@@ -1,0 +1,96 @@
+package net.steampn.createhorsepower.blocks.crank;
+
+import com.google.gson.*;
+import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.*;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.entity.Mob;
+import net.steampn.createhorsepower.platform.CHPApi;
+
+/** Whole-file datapack replacement. Absent fields retain per-machine defaults. */
+public record MachineRules(float radius, float speed, float torque, int slots, float health,
+        boolean avoidFire, boolean dry, int shift, int rest, int feed, String food,
+        float speedToStress, float healthToRpm, String comparator,
+        int minimum, float retention, java.util.List<Float> weights, java.util.List<Trait> traits, float coverage) {
+    private static volatile Pair current = new Pair(parse(false, new JsonObject()), parse(true, new JsonObject()));
+    private record Pair(MachineRules crank, MachineRules gin) {}
+    public static MachineRules gin() { return current.gin; }
+    public static MachineRules forMachine(boolean gin) { return gin ? current.gin : current.crank; }
+
+    public record Trait(ResourceLocation id, float reference, float rpm, float stress, float min, float max, boolean required) {
+        float factor(double value, float slope) {
+            if (!Double.isFinite(value)) return required ? 0 : 1;
+            return (float) Math.max(min, Math.min(max, 1 + slope * (value / reference - 1)));
+        }
+    }
+
+    float weight(int slot, int rank) {
+        return weights.get(slot) * (float) Math.pow(retention, rank);
+    }
+
+    static MachineRules parse(boolean gin, JsonObject data) {
+        String mode = data.has("comparator") ? data.get("comparator").getAsString() : "efficiency";
+        if (!java.util.Set.of("efficiency", "workers", "working", "rpm", "rest").contains(mode))
+            throw new IllegalArgumentException("Invalid comparator mode " + mode);
+        String item = data.has("food") ? data.get("food").getAsString() : "minecraft:wheat";
+        if (ResourceLocation.tryParse(item) == null) throw new IllegalArgumentException("Invalid food ID");
+        int slots = gin ? count(data,"slots",4,1,4) : 1;
+        var weights = new java.util.ArrayList<Float>();
+        if (data.has("weights")) for (var value : data.getAsJsonArray("weights")) {
+            float w = value.getAsFloat();
+            if (!Float.isFinite(w) || w <= 0 || w > 8 || weights.size() >= 4)
+                throw new IllegalArgumentException("Expected up to four positive weights <= 8");
+            weights.add(gin ? w : 1f);
+        }
+        while (weights.size() < 4) weights.add(1f);
+        var traits = new java.util.ArrayList<Trait>();
+        if (data.has("traits")) for (var value : data.getAsJsonArray("traits")) {
+            var t = value.getAsJsonObject();
+            var id = ResourceLocation.tryParse(t.get("attribute").getAsString());
+            if (id == null || traits.size() >= 8) throw new IllegalArgumentException("Invalid attribute or too many traits");
+            float min = number(t,"min",0.25f,0,1);
+            traits.add(new Trait(id,number(t,"reference",1,0.00001f,1000000),
+                    number(t,"rpm",0,-8,8),number(t,"stress",0,-8,8),min,number(t,"max",2,1,8),
+                    t.has("required") && t.get("required").getAsBoolean()));
+        }
+        return new MachineRules(gin ? number(data,"radius",4.5f,3,6) : 0,
+                number(data,"speed",1,0.01f,8), number(data,"stress",gin ? 2.5f : 1,0.01f,32),
+                slots, number(data,"min_health",0,0,1),
+                data.has("avoid_fire") && data.get("avoid_fire").getAsBoolean(),
+                data.has("require_dry") && data.get("require_dry").getAsBoolean(),
+                count(data,"work_ticks",0,0,10000000), count(data,"rest_ticks",1200,1,10000000),
+                count(data,"feed_ticks",0,0,10000000), item, number(data,"speed_to_stress",0,-4,4),
+                number(data,"health_to_rpm",0,-4,4), mode,
+                count(data,"minimum",1,1,slots),number(data,"retention",1,0.01f,1),
+                java.util.List.copyOf(weights),java.util.List.copyOf(traits),number(data,"coverage",0,0,1));
+    }
+
+    private static int count(JsonObject data, String key, int fallback, int min, int max) {
+        float f = number(data,key,fallback,min,max);
+        if (f != (int) f) throw new IllegalArgumentException("Expected whole " + key);
+        return (int) f;
+    }
+
+    private static float number(JsonObject data, String key, float fallback, float min, float max) {
+        float f = data.has(key) ? data.get(key).getAsFloat() : fallback;
+        if (!Float.isFinite(f) || f < min || f > max) throw new IllegalArgumentException("Invalid " + key);
+        return f;
+    }
+
+    boolean safe(Mob mob) {
+        return (!avoidFire || !mob.isOnFire()) && (!dry || !mob.isInWater())
+                && mob.getHealth() >= health * mob.getMaxHealth();
+    }
+
+    public static final class Loader extends SimpleJsonResourceReloadListener {
+        public Loader() { super(new Gson(), "createhorsepower/machines"); }
+        @Override protected void apply(Map<ResourceLocation, JsonElement> data, ResourceManager manager, ProfilerFiller profiler) {
+            current = new Pair(read(data, false), read(data, true));
+        }
+        private MachineRules read(Map<ResourceLocation, JsonElement> data, boolean gin) {
+            var id = CHPApi.modId(gin ? "horse_gin" : "horse_crank");
+            return parse(gin, data.getOrDefault(id, new JsonObject()).getAsJsonObject());
+        }
+    }
+}

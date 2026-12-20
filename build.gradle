@@ -52,6 +52,10 @@ def ALLOWED_ADAPTERS = [
         'net/steampn/createhorsepower/command/CHPCommands.java',
         'net/steampn/createhorsepower/config/Config.java',
         'net/steampn/createhorsepower/compat/OptionalIntegrations.java',
+        // EventJS is a class on KubeJS 6, KubeEvent is an interface on 7.
+        'net/steampn/createhorsepower/compat/kubejs/PowerEvent.java',
+        'net/steampn/createhorsepower/compat/kubejs/HorsePowerKubeJSPlugin.java',
+        'net/steampn/createhorsepower/compat/kubejs/BeforeAttachKubeEvent.java',
         'net/steampn/createhorsepower/gametest/HorsePowerGameTests.java',
         'net/steampn/createhorsepower/gametest/IcyCompatibilityGameTests.java',
         'net/steampn/createhorsepower/gametest/IcyRestartEvents.java',

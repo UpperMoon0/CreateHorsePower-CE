@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify optional integration packaging in actual built CHP release jars."""
+"""Verify compat hooks, models, recipes and machine resources in built CHP jars."""
 
 import argparse
 import hashlib
@@ -11,14 +11,69 @@ import zipfile
 from pathlib import Path
 
 CONFIG = "createhorsepower.compat.mixins.json"
+CRANK_CONFIG = "createhorsepower.crank.mixins.json"
 PACKAGE = "net/steampn/createhorsepower/compat/mixin/"
 ICY_MIXINS = {"IcyHorsePlacementMixin", "IcyHorseManagementMixin", "IcyWagonHandoffMixin"}
 BIONICS_MIXINS = {"BionicsOxhaulerSoundscapeMixin"}
 MIXINS = ICY_MIXINS | BIONICS_MIXINS
 
 
+def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
+    assets = "assets/createhorsepower/"
+    data = "data/createhorsepower/"
+    recipes, loot = ("recipes", "loot_tables") if platform == "forge" else ("recipe", "loot_table")
+    names = set(jar.namelist())
+    for name in ("horse_gin", "yoke", "work_harness"):
+        recipe = json.loads(jar.read(f"{data}{recipes}/{name}.json"))
+        assert recipe["result"]["item" if platform == "forge" else "id"] == "createhorsepower:" + name
+        assert set("".join(recipe["pattern"])) - {" "} == set(recipe["key"])
+        model = json.loads(jar.read(f"{assets}models/item/{name}.json"))
+        if name == "horse_gin":
+            assert recipe["type"] == "create:mechanical_crafting"
+            assert len(recipe["pattern"]) == 5 and all(len(row) == 5 for row in recipe["pattern"])
+            assert recipe["key"][recipe["pattern"][2][2]] == {"item": "createhorsepower:horse_crank"}
+        else:
+            texture = model["textures"]["layer0"].split(":")[1]
+            assert jar.read(f"{assets}textures/{texture}.png").startswith(b"\x89PNG")
+            profile = json.loads(jar.read(f"{data}createhorsepower/attachment_profiles/{name}.json"))
+            assert profile["items"] == ["createhorsepower:" + name]
+            assert profile["consume_on_attach"] and profile["drop_on_detach"]
+            assert ("createhorsepower:horse_crank" in profile["machines"]) == (name == "work_harness")
+            assert "createhorsepower:horse_gin" in profile["machines"]
+    assert f"{data}{loot}/blocks/horse_gin.json" in names
+    assert f"{assets}blockstates/horse_gin.json" in names
+    parts = ["block", "inner", "item", "mast", "drum", "rim", "brace", "band", "cap", "tip", "yoke"]
+    parts.extend(f"{name}_{n}" for n in (1, 2, 4, 8, 16) for name in ("beam", "strap"))
+    face_axes = {"north": (0, 1), "south": (0, 1), "east": (2, 1), "west": (2, 1),
+                 "up": (0, 2), "down": (0, 2)}
+    for part in parts:
+        model = json.loads(jar.read(f"{assets}models/block/horse_gin/{part}.json"))
+        assert model["elements"]
+        for box in model["elements"]:
+            assert all(-16 <= lo < hi <= 32 for lo, hi in zip(box["from"], box["to"]))
+            assert box.get("rotation", {}).get("angle", 0) in (-45, -22.5, 0, 22.5, 45)
+            assert all(f["texture"][1:] in model["textures"] for f in box["faces"].values())
+            assert all(isinstance(n, int) for n in box["from"] + box["to"])
+            size = [hi - lo for lo, hi in zip(box["from"], box["to"])]
+            for direction, face in box["faces"].items():
+                axes = face_axes[direction]
+                if face.get("rotation", 0) in (90, 270):
+                    axes = axes[::-1]
+                assert all(isinstance(n, int) and 0 <= n <= 16 for n in face["uv"])
+                u, v, end_u, end_v = face["uv"]
+                assert (abs(end_u - u), abs(end_v - v)) == tuple(size[i] for i in axes), (
+                    part, box["name"], direction, face["uv"], size)
+                if face["texture"] == "#shaft":
+                    assert 6 <= min(u, end_u) and max(u, end_u) <= 10
+    plugin = jar.read("kubejs.plugins.txt").decode().strip().replace(".", "/")
+    assert f"{plugin}.class" in names
+    assert "net/steampn/createhorsepower/client/ponders/HorseCrankPonderPlugin.class" in names
+    assert "net/steampn/createhorsepower/blocks/crank/AnimalPowerDisplay.class" in names
+
+
 def verify(path: Path, platform: str) -> dict:
     with zipfile.ZipFile(path) as jar:
+        verify_animal_power(jar, platform)
         files = set(jar.namelist())
         assert CONFIG in files, f"{path}: missing optional mixin config"
         config = json.loads(jar.read(CONFIG))
@@ -36,16 +91,22 @@ def verify(path: Path, platform: str) -> dict:
         # If a refmap is configured, the release jar must contain it.
         if config.get("refmap"):
             assert config["refmap"] in files, f"{path}: configured refmap is missing"
+        assert CRANK_CONFIG in files, f"{path}: missing crank mixin config"
+        crank_config = json.loads(jar.read(CRANK_CONFIG))
+        assert crank_config["required"] and crank_config["mixins"] == ["LeashFenceKnotMixin"], (
+            f"{path}: missing required crank leash hook"
+        )
+        crank_class = crank_config["package"].replace(".", "/") + "/LeashFenceKnotMixin.class"
+        assert crank_class in files, f"{path}: missing crank mixin class"
         if platform == "forge":
             metadata = tomllib.loads(jar.read("META-INF/mods.toml").decode())
             manifest = jar.read("META-INF/MANIFEST.MF").decode().replace("\r\n ", "")
             entry = next((line for line in manifest.splitlines() if line.startswith("MixinConfigs:")), "")
-            assert CONFIG in entry.split(":", 1)[-1].strip().split(","), f"{path}: Forge manifest does not register config"
+            registered_configs = entry.split(":", 1)[-1].strip().split(",")
         else:
             metadata = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode())
-            assert any(item.get("config") == CONFIG for item in metadata.get("mixins", [])), (
-                f"{path}: NeoForge metadata does not register config"
-            )
+            registered_configs = [item.get("config") for item in metadata.get("mixins", [])]
+        assert {CONFIG, CRANK_CONFIG}.issubset(registered_configs), f"{path}: mixin config registration is incomplete"
         deps = metadata["dependencies"]["createhorsepower"]
         icy = [item for item in deps if item.get("modId") == "icys_better_horses"]
         create = [item for item in deps if item.get("modId") == "create"]

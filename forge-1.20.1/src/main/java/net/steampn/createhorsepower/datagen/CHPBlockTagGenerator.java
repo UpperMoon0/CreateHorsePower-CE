@@ -20,8 +20,8 @@ public final class CHPBlockTagGenerator extends BlockTagsProvider {
 
     @Override
     protected void addTags(HolderLookup.Provider provider) {
-        tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BlockRegister.HORSE_CRANK.get());
-        tag(BlockTags.NEEDS_STONE_TOOL).add(BlockRegister.HORSE_CRANK.get());
-        tag(BlockTags.FENCES).add(BlockRegister.HORSE_CRANK.get());
+        tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BlockRegister.HORSE_CRANK.get(), BlockRegister.HORSE_GIN.get());
+        tag(BlockTags.NEEDS_STONE_TOOL).add(BlockRegister.HORSE_CRANK.get(), BlockRegister.HORSE_GIN.get());
+        tag(BlockTags.FENCES).add(BlockRegister.HORSE_CRANK.get(), BlockRegister.HORSE_GIN.get());
     }
 }

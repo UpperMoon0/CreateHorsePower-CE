@@ -15,6 +15,14 @@ import net.steampn.createhorsepower.content.stats.WorkerStats;
 import net.steampn.createhorsepower.platform.CHPConfig;
 
 public class Config implements CHPConfig {
+    @Override
+    public double attribute(net.minecraft.world.entity.Mob mob, net.minecraft.resources.ResourceLocation id) {
+        var registry = net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE;
+        var attribute = registry.getOptional(id).orElse(null);
+        return attribute != null && mob.getAttributes().hasAttribute(attribute)
+                ? mob.getAttributeValue(attribute) : Double.NaN;
+    }
+
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
     // ==========================================

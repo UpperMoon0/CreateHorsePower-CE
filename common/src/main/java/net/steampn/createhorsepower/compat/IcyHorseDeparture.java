@@ -43,8 +43,8 @@ public final class IcyHorseDeparture {
                 }
                 if (!candidate.hasChunkAt(pos)) continue;
                 if (candidate.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity crank
-                        && owner.equals(crank.engine().crankInstanceUuid())
-                        && horse.getUUID().equals(crank.engine().getWorkerUuid())) {
+                        && owner.equals(crank.engineFor(horse.getUUID()).crankInstanceUuid())
+                        && horse.getUUID().equals(crank.engineFor(horse.getUUID()).getWorkerUuid())) {
                     // Legacy markers have no dimension. Ambiguous cloned crank
                     // identities must never let a recall mutate multiple machines.
                     if (source != null) { source = null; sourceLevel = null; break; }
@@ -64,7 +64,7 @@ public final class IcyHorseDeparture {
             // A source in another dimension cannot resolve this registered body.
             // Preserve a no-drop policy for any stale original body; return the
             // one attachment from the actual recalled body below instead.
-            source.detachWorker(sourceLevel == level && dropAttachment);
+            source.engineFor(horse.getUUID()).detachWorker(sourceLevel == level && dropAttachment);
         }
         if (WorkerAttachmentControl.hasMarker(horse)) {
             WorkerAttachmentControl.recoverAfterTimeout(horse, level, dropAttachment);

@@ -1,0 +1,42 @@
+{
+  "textures": {
+    "particle": "minecraft:block/polished_andesite",
+    "stone": "minecraft:block/polished_andesite",
+    "wood": "minecraft:block/stripped_spruce_log",
+    "oak": "minecraft:block/oak_planks",
+    "metal": "minecraft:block/iron_block",
+    "brass": "create:block/brass_block",
+    "dark": "minecraft:block/polished_deepslate",
+    "shaft": "create:block/axis",
+    "leather": "minecraft:block/brown_terracotta",
+    "timber": "minecraft:block/stripped_dark_oak_log"
+  },
+  "elements": [
+    {
+      "name": "brass",
+      "from": [6, -1, 4],
+      "to": [10, 7, 12],
+      "faces": {
+        "north": {"texture": "#brass", "uv": [0, 0, 4, 8]},
+        "south": {"texture": "#brass", "uv": [0, 0, 4, 8]},
+        "west": {"texture": "#brass", "uv": [0, 0, 8, 8]},
+        "east": {"texture": "#brass", "uv": [0, 0, 8, 8]},
+        "up": {"texture": "#brass", "uv": [0, 0, 4, 8]},
+        "down": {"texture": "#brass", "uv": [0, 0, 4, 8]}
+      }
+    },
+    {
+      "name": "metal",
+      "from": [7, 7, 7],
+      "to": [9, 8, 9],
+      "faces": {
+        "north": {"texture": "#metal", "uv": [0, 0, 2, 1]},
+        "south": {"texture": "#metal", "uv": [0, 0, 2, 1]},
+        "west": {"texture": "#metal", "uv": [0, 0, 2, 1]},
+        "east": {"texture": "#metal", "uv": [0, 0, 2, 1]},
+        "up": {"texture": "#metal", "uv": [0, 0, 2, 2]},
+        "down": {"texture": "#metal", "uv": [0, 0, 2, 2]}
+      }
+    }
+  ]
+}

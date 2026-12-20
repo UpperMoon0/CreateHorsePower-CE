@@ -1,0 +1,13 @@
+{
+  "items": [
+    "createhorsepower:work_harness"
+  ],
+  "mode": "harness",
+  "machines": [
+    "createhorsepower:horse_crank",
+    "createhorsepower:horse_gin"
+  ],
+  "consume_on_attach": true,
+  "drop_on_detach": true,
+  "output_multiplier": 1
+}

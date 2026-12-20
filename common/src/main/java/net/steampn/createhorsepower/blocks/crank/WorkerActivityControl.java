@@ -290,8 +290,8 @@ public final class WorkerActivityControl {
                 level.getBlockEntity(crankPos) instanceof AbstractHorseCrankBlockEntity crank ? crank : null;
 
         boolean stillOwned = liveCrank != null
-                && expectedUuid.equals(liveCrank.engine().crankInstanceUuid())
-                && liveCrank.engine().isAssignedWorker(mob.getUUID());
+                && expectedUuid.equals(liveCrank.engineFor(mob.getUUID()).crankInstanceUuid())
+                && liveCrank.engineFor(mob.getUUID()).isAssignedWorker(mob.getUUID());
         if (stillOwned) {
             return false;
         }

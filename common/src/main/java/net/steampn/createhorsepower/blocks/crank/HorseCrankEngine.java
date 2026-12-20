@@ -8,6 +8,10 @@ public final class HorseCrankEngine extends AnimalPowerEngine {
     public interface Host extends AnimalPowerEngine.Host {}
 
     public HorseCrankEngine(Host host, RedstoneMode defaultMode) {
-        super(host, defaultMode, AnimalPowerMachinePolicy.horseCrank());
+        this(host, defaultMode, AnimalPowerMachinePolicy.horseCrank());
+    }
+
+    HorseCrankEngine(Host host, RedstoneMode mode, AnimalPowerMachinePolicy policy) {
+        super(host, mode, policy);
     }
 }

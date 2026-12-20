@@ -18,14 +18,13 @@ public class CHPBlockTagGenerator extends net.neoforged.neoforge.common.data.Blo
     @Override
     protected void addTags(HolderLookup.Provider pProvider) {
         this.tag(BlockTags.MINEABLE_WITH_PICKAXE)
-                .add(BlockRegister.HORSE_CRANK.get());
+                .add(BlockRegister.HORSE_CRANK.get(), BlockRegister.HORSE_GIN.get());
 
         this.tag(BlockTags.NEEDS_STONE_TOOL)
-                .add(BlockRegister.HORSE_CRANK.get());
+                .add(BlockRegister.HORSE_CRANK.get(), BlockRegister.HORSE_GIN.get());
 
-        // Required for LeashFenceKnotEntity.survives() — without this, the knot
-        // discards itself after ~100 ticks (~5 seconds) breaking all leash attachments.
+        // Preserve vanilla fence-tag interactions. The crank knot has its own survival check.
         this.tag(BlockTags.FENCES)
-                .add(BlockRegister.HORSE_CRANK.get());
+                .add(BlockRegister.HORSE_CRANK.get(), BlockRegister.HORSE_GIN.get());
     }
 }

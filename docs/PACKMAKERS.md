@@ -1,5 +1,7 @@
 # Create Horse Power CE — Packmaker & Modder Guide
 
+See [Horse Gin and machine settings](MACHINES.md) for the team formula, configurable traits, shifts, safety, recipes and automation.
+
 Welcome to the **Create Horse Power — Community Edition** framework documentation. This guide covers worker stats, path properties, attachment items, redstone, diagnostics, compatibility defaults, and scripting on both supported loaders.
 
 > **Loader availability**
@@ -8,7 +10,7 @@ Welcome to the **Create Horse Power — Community Edition** framework documentat
 > diagnostics, durable leash recovery, visual-gait controls, and optional
 > TerraFirmaCraft defaults are supported on both NeoForge and Forge.
 >
-> NeoForge Data Maps, KubeJS integration, and Ponder scenes are NeoForge-only and are not available on Forge.
+> KubeJS events and Ponder are wired on both loaders. Data Maps require NeoForge.
 
 If a section is not labeled as "NeoForge only", it applies to both loaders. Always use the loader-appropriate tag and config paths described below.
 
@@ -20,7 +22,7 @@ If a section is not labeled as "NeoForge only", it applies to both loaders. Alwa
 3. [Shared worker profiles](#shared-worker-profiles-both-loaders)
 4. [NeoForge Data Maps](#neoforge-data-maps)
 5. [Tags and attachment profiles](#tags)
-6. [KubeJS Integration — NeoForge only](#kubejs-integration--neoforge-only)
+6. [KubeJS Integration](#kubejs-integration)
 7. [Forge customization](#forge-customization)
 8. [Optional TerraFirmaCraft compatibility](#optional-terrafirmacraft-compatibility)
 9. [Server Configuration](#server-configuration)
@@ -48,7 +50,7 @@ Execution Lifecycle:
         ↓
   Redstone Evaluation (Ignore, High Stops, High Runs)
         ↓
-  beforeWorkStart (optional KubeJS hook on NeoForge)
+  beforeWorkStart (optional KubeJS hook)
         ↓
   Mechanical RPM / Stress Generation
         +
@@ -72,8 +74,8 @@ The two Minecraft versions use different tag-directory pluralization.
 | Worker profiles | `data/<namespace>/createhorsepower/worker_profiles/` | same |
 | Attachment profiles | `data/<namespace>/createhorsepower/attachment_profiles/` | same |
 | Server config | `saves/<world>/serverconfig/createhorsepower-server.toml` | same |
-| KubeJS startup scripts | `kubejs/startup_scripts/` | _Not available_ |
-| KubeJS server scripts | `kubejs/server_scripts/` | _Not available_ |
+| KubeJS startup scripts | `kubejs/startup_scripts/` | `kubejs/startup_scripts/` |
+| KubeJS server scripts | `kubejs/server_scripts/` | `kubejs/server_scripts/` |
 
 Copying a NeoForge datapack into Forge without renaming `tags/item` → `tags/items` (and similar registry folders) leaves those tags unread by Forge.
 
@@ -250,7 +252,7 @@ Attachment behavior can be defined on **both loaders** without Java under:
 }
 ```
 
-`mode` accepts `vanilla_leash`, `harness`, `yoke`, or `virtual_tether`. CE ships vanilla lead as usable default content; `harness`, `yoke`, and `virtual_tether` are framework backends and require a pack/mod to provide a selecting item/profile. `max_working_radius` must be within `0.5..6.0`; the effective orbit radius is the smaller of the worker profile radius and attachment limit. `output_multiplier` must be finite and greater than zero and scales both the resolved RPM and stress capacity.
+`mode` accepts `vanilla_leash`, `harness`, `yoke`, or `virtual_tether`. CE provides leads, work harnesses and gin yokes. Packs can supply additional items for any backend.
 
 Selectors are deterministic: exact `items` beat `item_tags`; within the same selector class, higher `priority` wins and ties are broken by profile ID. `workers`/`worker_tags` and `machines` are allowlists; an empty allowlist means unrestricted. Invalid profiles fail the datapack reload with the profile ID in the error.
 
@@ -267,9 +269,9 @@ These tier tags are available on both loaders and are fallbacks after higher-pri
 
 ---
 
-## KubeJS Integration — NeoForge only
+## KubeJS Integration
 
-> Forge does not register CHP KubeJS profile or lifecycle events.
+> Forge uses KubeJS 6. NeoForge uses KubeJS 7. Both expose HorsePowerEvents.
 
 ### Startup Profile Registration
 
@@ -369,13 +371,13 @@ KubeJS is optional. Without it, NeoForge Data Maps, tags, config, attachment, mo
 
 ## Forge customization
 
-> **Forge only.** NeoForge Data Maps and CHP KubeJS registration are unavailable.
+> **Forge only.** Use shared JSON or KubeJS on Forge. Data Maps are a NeoForge API.
 
 Forge uses the shared worker-profile JSON layer for exact per-entity profiles and machine-specific overrides; it does not require Java or NeoForge Data Maps for those features. If no shared JSON profile exists, CE resolves bundled per-species fallbacks and then legacy tier/tag/config behavior. Changed legacy `creatureRPMRange` or tier stress values continue to replace bundled base RPM/stress for the applicable tier, while intended per-animal attribute scaling remains active.
 
 For paths, explicit `poorPathBlock`, `normalPathBlock`, and `greatPathBlock` config entries beat CE bundled exact/family path defaults. The configured path profile is then fed into the selected evaluation mode normally, including `WEIGHTED_AVERAGE` for mixed tracks.
 
-For worker authoring parity, use `createhorsepower/worker_profiles/*.json`. NeoForge Data Maps and KubeJS remain loader-specific convenience layers, not requirements for exact worker or machine-override profiles.
+For worker authoring parity, use `createhorsepower/worker_profiles/*.json`. NeoForge Data Maps and optional KubeJS remain convenience layers, not requirements for exact worker or machine-override profiles.
 
 ---
 
@@ -411,7 +413,7 @@ Without any pack config, CE recognizes common TFC terrain families:
 | `tfc:rock/cobble/*`, `tfc:rock/mossy_cobble/*` | Normal |
 | `tfc:rock/smooth/*`, `tfc:rock/bricks/*`, `tfc:rock/mossy_bricks/*` | Great |
 
-These defaults are intended to make ordinary TFC walking rings work out of the box. Explicit KubeJS/Data Map profiles override them on NeoForge, and pack/server legacy path lists override them on both loaders. Weighted mixed-path evaluation still combines the resolved per-block profiles normally.
+These defaults are intended to make ordinary TFC walking rings work out of the box. KubeJS overrides them on either loader and Data Maps override them on NeoForge, and pack/server legacy path lists override them on both loaders. Weighted mixed-path evaluation still combines the resolved per-block profiles normally.
 
 ---
 
@@ -517,11 +519,11 @@ The selected per-block profiles are still processed by the configured path evalu
 
 ### Forge
 
-KubeJS and NeoForge Data Maps are unavailable, but shared worker-profile JSON is fully supported.
+Install KubeJS 6 to use script overrides. Shared worker JSON works without it.
 
-Worker precedence is **shared worker JSON → CE bundled exact profile → explicit legacy config/tier-tag fallback**. Bundled profiles use the same legacy balance override logic as NeoForge, including explicit legacy creature-list classification before tier tags/built-in tier fallback.
+Worker precedence is **KubeJS → shared worker JSON → CE bundled exact profile → explicit legacy config/tier-tag fallback**. Bundled profiles use the same legacy balance override logic as NeoForge, including explicit legacy creature-list classification before tier tags/built-in tier fallback.
 
-For paths: **legacy path config → CE bundled exact/family fallback** (`greatPathBlock`, `normalPathBlock`, `poorPathBlock`).
+For paths: **KubeJS → legacy path config → CE bundled exact/family fallback** (`greatPathBlock`, `normalPathBlock`, `poorPathBlock`).
 
 This ordering is intentional: pack/server data must be able to override CE defaults, while bundled defaults still provide sensible behavior when a pack supplies nothing.
 

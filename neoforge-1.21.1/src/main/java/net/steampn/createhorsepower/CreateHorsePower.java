@@ -89,6 +89,7 @@ public class CreateHorsePower {
     @SubscribeEvent
     public void onAddReloadListeners(AddReloadListenerEvent event) {
         event.addListener(new AttachmentProfileReloadListener());
+        event.addListener(new net.steampn.createhorsepower.blocks.crank.MachineRules.Loader());
         event.addListener(new WorkerProfileReloadListener());
     }
 
