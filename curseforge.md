@@ -1,5 +1,7 @@
 # Create Horse Power — Community Edition
 
+The Horse Crank takes one worker. A Horse Gin combines up to four workers on a larger ring.
+
 **Create Horse Power CE** brings animal-powered rotational generation to Create. Attach an eligible worker to a Horse Crank, build a valid circular path, and power early Create machines without advanced generators.
 
 **Upgrading an existing server:** The new mixed-path behavior accepts unsupported *solid, safely walkable* blocks as zero-efficiency tiles; holes, liquids, narrow supports, damaging blocks and obstructed tracks still stop the crank. Workers can join from beside the crank without paving its interior, but their landing position and subsequent orbit must remain safe. Existing server configs keep `minimumCoverage = 1.0`, so **set it to `0.0` in the server config** to allow partial recognized coverage. New configs start at `0.0`. All path evaluation modes now penalize unsupported tiles rather than granting full power.
@@ -16,7 +18,7 @@ Core Horse Crank gameplay is available on both loaders. Optional integrations in
 - **Icy's Better Horses:** supported breeds work as crank workers while respecting ownership, trusted-player, recall and transport rules. See the [Icy integration contract](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/icy-better-horses.md).
 - **Create: Bionics:** an assembled, fueled **Oxhauler** can act as a draft worker, with fuel consumption and safety checks handled by the integration. Bionics is optional. See the [Bionics integration contract](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/create-bionics.md) and the applicable release notes for precise qualification status; headless server GameTests are **not** proof of graphical-client multiplayer behavior.
 - **Jade:** optional HUD diagnostics on both loaders.
-- **KubeJS, Data Maps and Ponder:** additional NeoForge-only features; shared datapack worker and attachment profiles work on both loaders.
+- **KubeJS and Ponder** are integrated on both loaders. Data Maps are specific to NeoForge.
 
 See the [feature compatibility matrix](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/COMPATIBILITY.md) for loader-specific details.
 
@@ -32,8 +34,8 @@ Sneak-use a Create wrench to cycle the crank's `HIGH_STOPS`, `HIGH_RUNS` and `IG
 
 - Configure worker RPM, stress capacity, movement radius, attribute scaling, eligibility and machine-specific overrides.
 - Evaluate paths with weighted-average, worst-block or legacy behavior and tune terrain multipliers.
-- Use shared datapack JSON for worker and attachment profiles on both loaders; NeoForge also supports additional KubeJS scripting and Data Map overrides.
-- Select profile-driven attachment items and supported leash, harness, yoke or virtual-tether backends. Non-vanilla items and profiles must be supplied by your pack or a companion mod.
+- Use shared JSON or KubeJS on both loaders to adjust workers. NeoForge also supports Data Maps.
+- Use vanilla leads, work harnesses and draft yokes or add your own attachment profiles.
 - Integrate eligible modded workers through documented optional integrations without requiring their mods for ordinary gameplay.
 
 See the [Packmaker and Modder Guide](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/PACKMAKERS.md) for schemas, examples, configuration and precedence.

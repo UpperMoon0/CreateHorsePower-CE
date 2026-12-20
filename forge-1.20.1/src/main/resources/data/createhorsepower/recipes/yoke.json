@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "WWW",
+    "BHB"
+  ],
+  "key": {
+    "W": {
+      "item": "minecraft:oak_planks"
+    },
+    "B": {
+      "item": "create:brass_ingot"
+    },
+    "H": {
+      "item": "createhorsepower:work_harness"
+    }
+  },
+  "result": {
+    "item": "createhorsepower:yoke"
+  }
+}

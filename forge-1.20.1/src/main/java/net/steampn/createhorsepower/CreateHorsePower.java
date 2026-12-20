@@ -78,6 +78,8 @@ public class CreateHorsePower {
 
     private void clientSetup(final FMLClientSetupEvent event) {
         CHPBlockPartials.load();
+        net.createmod.ponder.foundation.PonderIndex.addPlugin(
+                new net.steampn.createhorsepower.client.ponders.HorseCrankPonderPlugin());
     }
 
     private void registerGameTests(final RegisterGameTestsEvent event) {
@@ -90,6 +92,7 @@ public class CreateHorsePower {
     @SubscribeEvent
     public void onAddReloadListeners(AddReloadListenerEvent event) {
         event.addListener(new AttachmentProfileReloadListener());
+        event.addListener(new net.steampn.createhorsepower.blocks.crank.MachineRules.Loader());
         event.addListener(new WorkerProfileReloadListener());
     }
 

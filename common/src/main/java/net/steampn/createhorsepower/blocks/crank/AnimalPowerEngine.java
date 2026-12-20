@@ -41,7 +41,11 @@ import java.util.UUID;
  */
 public class AnimalPowerEngine {
     /** Bridges the engine to the hosting block entity / world. */
+    double orbitAngle() { return workerOrbitAngle; }
+
     public interface Host {
+        default boolean hasTeam() { return true; }
+        default double align(AnimalPowerEngine arm, double angle, double delta) { return delta; }
         @Nullable Level level();
 
         BlockPos pos();
@@ -90,6 +94,32 @@ public class AnimalPowerEngine {
     private boolean resolvingLegacyDirection = false;
     private boolean workerResolved = false;
     private boolean workerEligible = false;
+    private float traitRpm = 1;
+    private float traitStress = 1;
+    private MachineRules appliedRules;
+
+    public String details() {
+        String state = resting() ? "rest " + restTicks : !workerResolved ? "unloaded"
+                : scriptVetoed ? "vetoed" : !workerEligible ? "ineligible" : !hasValidWorkingBlocks ? "invalid path"
+                : isWorking ? "working" : "idle";
+        return String.format(java.util.Locale.ROOT, "%s [%s] RPM ×%.2f SU ×%.2f", cachedWorkerName, state, traitRpm, traitStress);
+    }
+    private int workTicks;
+    private int restTicks;
+
+    private MachineRules rules() { return MachineRules.forMachine(machinePolicy.gin()); }
+    public boolean resting() { return rules().shift() > 0 && restTicks > 0; }
+    public boolean feed() {
+        if (!resting() || rules().feed() == 0) return false;
+        restTicks = Math.max(0, restTicks - rules().feed());
+        host.markDirty();
+        host.syncToClient();
+        return true;
+    }
+
+    public float outputStress() {
+        return generatedSpeed() == 0 ? 0 : effectiveBaseStress * pathStressModifier * rules().torque();
+    }
     private boolean isWorking = false;
     private boolean scriptVetoed = false;
 
@@ -150,7 +180,7 @@ public class AnimalPowerEngine {
         if (machinePolicy.maxWorkers() != 1) {
             throw new IllegalArgumentException(
                     "AnimalPowerEngine currently supports exactly one active worker; "
-                            + "multi-worker lifecycle/output semantics remain intentionally unimplemented");
+                            + "compose separate drives for multi-worker machines");
         }
         this.host = host;
         this.redstoneMode = defaultMode;
@@ -239,7 +269,8 @@ public class AnimalPowerEngine {
     public boolean canPhysicallyWork() {
         return host.hasWorkerProperty()
                 && workerResolved
-                && workerEligible
+                && workerEligible && !resting()
+                && (cachedWorkerMob == null || rules().safe(cachedWorkerMob))
                 && (cachedWorkerMob == null || (
                         net.steampn.createhorsepower.compat.IcyBetterHorses.canWork(cachedWorkerMob)
                         && net.steampn.createhorsepower.compat.CreateBionicsCompat.canWork(cachedWorkerMob)))
@@ -253,7 +284,7 @@ public class AnimalPowerEngine {
         if (!isWorking || !canPhysicallyWork()) {
             return 0.0F;
         }
-        return effectiveBaseRpm * rpmModifier * generationDirection;
+        return effectiveBaseRpm * rpmModifier * generationDirection * (machinePolicy.gin() ? 1 : rules().speed());
     }
 
     public float addedStressCapacity() {
@@ -262,7 +293,7 @@ public class AnimalPowerEngine {
         float speed = generatedSpeed();
         if (speed == 0) return 0;
 
-        float capacity = effectiveBaseStress * pathStressModifier;
+        float capacity = outputStress();
         capacity = Math.abs(capacity / Math.abs(speed));
         host.setLastCapacityProvided(capacity);
         return capacity;
@@ -418,6 +449,10 @@ public class AnimalPowerEngine {
         compound.putString("AttachmentProfile", attachmentProfileId);
         compound.putFloat("AttachmentRadiusLimit", attachmentRadiusLimit);
         compound.putFloat("AttachmentOutputMultiplier", attachmentOutputMultiplier);
+        compound.putFloat("TraitRPM", traitRpm);
+        compound.putFloat("TraitStress", traitStress);
+        compound.putInt("WorkTicks", workTicks);
+        compound.putInt("RestTicks", restTicks);
         compound.putUUID("CrankInstanceUUID", crankInstanceUuid);
 
         if (workerUuid != null) {
@@ -534,6 +569,10 @@ public class AnimalPowerEngine {
         if (compound.contains("WorkerPos")) {
             lastKnownWorkerPos = BlockPos.of(compound.getLong("WorkerPos"));
         }
+        traitRpm = compound.contains("TraitRPM") ? compound.getFloat("TraitRPM") : 1;
+        traitStress = compound.contains("TraitStress") ? compound.getFloat("TraitStress") : 1;
+        workTicks = Math.max(0, compound.getInt("WorkTicks"));
+        restTicks = Math.max(0, compound.getInt("RestTicks"));
         boolean readAssignments = assignments.read(compound);
         if (readAssignments && assignments.primary() != null) {
             workerUuid = assignments.primary().workerUuid();
@@ -676,6 +715,9 @@ public class AnimalPowerEngine {
     }
 
     private void applyProfile(Mob worker, WorkerResolver.ResolvedWorker profile) {
+        // The supplied profile already describes this attachment. Re-resolve only on
+        // an actual datapack change or the normal periodic refresh.
+        appliedRules = rules();
         if (!profile.isValid()) {
             this.workerEligible = false;
             this.effectiveBaseRpm = 0.0f;
@@ -690,7 +732,19 @@ public class AnimalPowerEngine {
         this.workerEligible = true;
         this.effectiveBaseRpm = profile.effectiveRpm() * attachmentOutputMultiplier;
         this.effectiveBaseStress = profile.effectiveStressCapacity() * attachmentOutputMultiplier;
-        this.workerRadius = Math.min(profile.baseStats().movementRadius(), attachmentRadiusLimit);
+        this.workerRadius = machinePolicy.gin() ? rules().radius()
+                : Math.min(profile.baseStats().movementRadius(), attachmentRadiusLimit);
+        this.effectiveBaseRpm *= Math.max(0, 1 + profile.healthBonusPercent() * rules().healthToRpm() / 100);
+        this.effectiveBaseStress *= Math.max(0, 1 + profile.speedBonusPercent() * rules().speedToStress() / 100);
+        traitRpm = traitStress = 1;
+        for (var trait : rules().traits()) {
+            double value = CHPApi.config().attribute(worker, trait.id());
+            traitRpm = Math.min(8, traitRpm * trait.factor(value, trait.rpm()));
+            traitStress = Math.min(8, traitStress * trait.factor(value, trait.stress()));
+        }
+        effectiveBaseRpm *= traitRpm;
+        effectiveBaseStress *= traitStress;
+        if (traitRpm == 0 || traitStress == 0) workerEligible = false;
         this.speedBonusPercent = profile.speedBonusPercent();
         this.healthBonusPercent = profile.healthBonusPercent();
         this.cachedWorkerName = worker.getName().getString();
@@ -727,6 +781,11 @@ public class AnimalPowerEngine {
             CHPApi.scripts().fireWorkerDetached(worker, host.pos(), level);
         }
         clearWorkerReferences();
+        if (machinePolicy.gin()) {
+            host.markDirty();
+            host.refreshKinetic();
+            host.syncToClient();
+        }
     }
 
     public void onCrankRemoved() {
@@ -865,6 +924,7 @@ public class AnimalPowerEngine {
     }
 
     private void clearWorkerReferences() {
+        workTicks = restTicks = 0;
         restoreWorkerAi();
 
         // Permanent detach/removal: if the old worker was unavailable, its
@@ -950,6 +1010,22 @@ public class AnimalPowerEngine {
             host.refreshKinetic();
         }
 
+        if (appliedRules != rules()) {
+            appliedRules = rules();
+            statRefreshTimer = 60;
+            lastPathCheckTick = -1;
+            host.refreshKinetic();
+        }
+        if (rules().shift() == 0) {
+            workTicks = restTicks = 0;
+        } else if (workerUuid != null) {
+            if (restTicks > 0) restTicks--;
+            else if (isWorking && ++workTicks >= rules().shift()) {
+                restTicks = rules().rest();
+                workTicks = 0;
+            } else if (!isWorking && workTicks > 0) workTicks--;
+            host.markDirty();
+        }
         // 1. Reconcile attachment lifecycle
         reconcileWorker();
 
@@ -981,6 +1057,7 @@ public class AnimalPowerEngine {
             }
             nextMovementRetryTick = 0;
         }
+        if (!host.hasTeam() && !scriptVetoed) canWork = false;
         boolean wasWorking = this.isWorking;
 
         if (canWork) {
@@ -1208,6 +1285,8 @@ public class AnimalPowerEngine {
             }
         }
 
+        // Never adopt a neighbouring sweep's worker when our own chunk unloads.
+        if (machinePolicy.gin()) return null;
         long gameTime = level.getGameTime();
         if (gameTime < nextFallbackWorkerSearchTick) {
             return null;
@@ -1291,7 +1370,7 @@ public class AnimalPowerEngine {
             BlockPos checkPos = lastKnownWorkerPos != null ? lastKnownWorkerPos : host.pos();
             if (canInspectMissingWorker(level, checkPos)) {
                 missingWorkerTicks++;
-                boolean attachmentPresent = CHPUtils.hasAttachedWorker(level, host.pos());
+                boolean attachmentPresent = !machinePolicy.gin() && CHPUtils.hasAttachedWorker(level, host.pos());
                 if (shouldDetachMissingWorker(true, attachmentPresent, missingWorkerTicks)) {
                     detachWorker(true);
                     return;
@@ -1367,7 +1446,7 @@ public class AnimalPowerEngine {
         speedMult = scriptValues[0];
         stressMult = scriptValues[1];
 
-        boolean valid = evalResult.isValid();
+        boolean valid = evalResult.isValid() && evalResult.validBlocks() >= rules().coverage() * evalResult.totalBlocks();
         int invalidCount = evalResult.invalidBlocks();
         // Efficiency describes the track itself, not script-mutated effective output.
         boolean rawZeroOutputFromTerrain = valid && evalResult.speedMultiplier() <= 0.0f;
@@ -1520,7 +1599,7 @@ public class AnimalPowerEngine {
                     mob.getX(), mob.getZ(), centerX, centerZ);
         }
         double currentAngle = workerOrbitAngle;
-        double proposedAngle = WorkerOrbitMovement.normalizeAngle(workerOrbitAngle + angularDelta);
+        double proposedAngle = WorkerOrbitMovement.normalizeAngle(workerOrbitAngle + host.align(this, currentAngle, angularDelta));
         WorkerOrbitMovement.Snapshot movement = WorkerOrbitMovement.moveToAngle(
                 mob, centerX, centerZ, workerRadius, currentAngle, proposedAngle);
         if (Math.hypot(movement.targetX() - movement.actualX(),

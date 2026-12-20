@@ -50,6 +50,13 @@ public final class WorkerOrbitMovement {
                 centerZ + radius * Math.sin(newAngle), centerX, centerZ, radius);
     }
 
+    private static double trackLift(Mob mob) {
+        double gap = Math.ceil(mob.getY()) - mob.getY();
+        if (gap <= 0 || gap > 0.1875D) return 0;
+        BlockPos floor = BlockPos.containing(mob.getX(), mob.getY() - 0.125D, mob.getZ());
+        return PathEvaluator.isWalkableTile(mob.level(), floor) ? gap : 0;
+    }
+
     private static boolean isTravelSafe(Mob mob, double oldX, double oldZ,
                                         double targetX, double targetZ,
                                         double centerX, double centerZ, float radius) {
@@ -64,6 +71,11 @@ public final class WorkerOrbitMovement {
         // Short sweeps follow the circular orbit without over-rejecting
         // unrelated blocks in the axis-aligned box of a long diagonal step.
         int steps = Math.max(1, (int) Math.ceil(distance * 4.0D));
+        // A worker standing on a path can be 1/16 block below a neighbouring
+        // full tile. Check the upward clearance before sweeping at track height.
+        double lift = trackLift(mob);
+        if (lift > 0 && !mob.level().noCollision(mob, mob.getBoundingBox().expandTowards(0, lift, 0)))
+            return false;
         double stepX = deltaX / steps;
         double stepZ = deltaZ / steps;
         // Workers may attach while partly overlapping the central crank.
@@ -99,7 +111,7 @@ public final class WorkerOrbitMovement {
                 continue;
             }
             if (!mob.level().noCollision(mob, mob.getBoundingBox()
-                    .move(stepX * (step - 1), 0.0D, stepZ * (step - 1))
+                    .move(stepX * (step - 1), lift, stepZ * (step - 1))
                     .expandTowards(stepX, 0.0D, stepZ))) {
                 return false;
             }
@@ -173,7 +185,9 @@ public final class WorkerOrbitMovement {
                     mob.getYRot(), false, false);
         }
 
-        mob.teleportTo(targetX, mob.getY(), targetZ);
+        double lift = trackLift(mob);
+        if (lift > 0 && mob.level().noCollision(mob, mob.getBoundingBox().move(deltaX, 0, deltaZ))) lift = 0;
+        mob.teleportTo(targetX, mob.getY() + lift, targetZ);
 
         if (moved) {
             mob.setYRot(requestedYaw);

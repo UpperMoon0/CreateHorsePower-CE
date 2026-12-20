@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify mixin packaging in actual built CHP release jars."""
+"""Verify compat hooks, models, recipes and machine resources in built CHP jars."""
 
 import argparse
 import hashlib
@@ -18,8 +18,42 @@ BIONICS_MIXINS = {"BionicsOxhaulerSoundscapeMixin"}
 MIXINS = ICY_MIXINS | BIONICS_MIXINS
 
 
+def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
+    assets = "assets/createhorsepower/"
+    data = "data/createhorsepower/"
+    recipes, loot = ("recipes", "loot_tables") if platform == "forge" else ("recipe", "loot_table")
+    names = set(jar.namelist())
+    for name in ("horse_gin", "yoke", "work_harness"):
+        recipe = json.loads(jar.read(f"{data}{recipes}/{name}.json"))
+        assert recipe["result"]["item" if platform == "forge" else "id"] == "createhorsepower:" + name
+        assert set("".join(recipe["pattern"])) - {" "} == set(recipe["key"])
+        model = json.loads(jar.read(f"{assets}models/item/{name}.json"))
+        if name != "horse_gin":
+            texture = model["textures"]["layer0"].split(":")[1]
+            assert jar.read(f"{assets}textures/{texture}.png").startswith(b"\x89PNG")
+            profile = json.loads(jar.read(f"{data}createhorsepower/attachment_profiles/{name}.json"))
+            assert profile["items"] == ["createhorsepower:" + name]
+            assert profile["consume_on_attach"] and profile["drop_on_detach"]
+            assert ("createhorsepower:horse_crank" in profile["machines"]) == (name == "work_harness")
+            assert "createhorsepower:horse_gin" in profile["machines"]
+    assert f"{data}{loot}/blocks/horse_gin.json" in names
+    assert f"{assets}blockstates/horse_gin.json" in names
+    for part in ("block", "inner", "item"):
+        model = json.loads(jar.read(f"{assets}models/block/horse_gin/{part}.json"))
+        assert model["elements"]
+        for box in model["elements"]:
+            assert all(-16 <= lo < hi <= 32 for lo, hi in zip(box["from"], box["to"]))
+            assert box.get("rotation", {}).get("angle", 0) in (-45, -22.5, 0, 22.5, 45)
+            assert all(f["texture"][1:] in model["textures"] for f in box["faces"].values())
+    plugin = jar.read("kubejs.plugins.txt").decode().strip().replace(".", "/")
+    assert f"{plugin}.class" in names
+    assert "net/steampn/createhorsepower/client/ponders/HorseCrankPonderPlugin.class" in names
+    assert "net/steampn/createhorsepower/blocks/crank/AnimalPowerDisplay.class" in names
+
+
 def verify(path: Path, platform: str) -> dict:
     with zipfile.ZipFile(path) as jar:
+        verify_animal_power(jar, platform)
         files = set(jar.namelist())
         assert CONFIG in files, f"{path}: missing optional mixin config"
         config = json.loads(jar.read(CONFIG))

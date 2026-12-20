@@ -112,6 +112,9 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 }
 
 repositories {
+    maven { url = "https://maven.latvian.dev/releases" }
+    maven { url = "https://maven.architectury.dev/" }
+
     // CI builds the pinned upstream Forge 2.0.0 source: that upstream
     // version has no published release jar. Never silently substitute a jar.
     flatDir { dirs project.file('build/bionics-runtime') }
@@ -158,6 +161,13 @@ dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
     implementation(fg.deobf("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false })
+    if (providers.gradleProperty("chpKubeRuntime").getOrElse("false").toBoolean()) {
+        runtimeOnly(fg.deobf("dev.latvian.mods:kubejs-forge:2001.6.5-build.16") { transitive = false })
+        runtimeOnly(fg.deobf("dev.latvian.mods:rhino-forge:2001.2.3-build.10") { transitive = false })
+        runtimeOnly(fg.deobf("dev.architectury:architectury-forge:9.2.14") { transitive = false })
+    }
+    compileOnly("dev.latvian.mods:rhino-forge:2001.2.3-build.10") { transitive = false }
+    compileOnly(fg.deobf("dev.latvian.mods:kubejs-forge:2001.6.5-build.16") { transitive = false })
     implementation(fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}"))
     compileOnly(fg.deobf("dev.engine-room.flywheel:flywheel-forge-api-${minecraft_version}:${flywheel_version}"))
     runtimeOnly(fg.deobf("dev.engine-room.flywheel:flywheel-forge-${minecraft_version}:${flywheel_version}"))
@@ -230,6 +240,7 @@ publishing {
         }
     }
     repositories {
+
         maven {
             url "file://${project.projectDir}/repo"
         }

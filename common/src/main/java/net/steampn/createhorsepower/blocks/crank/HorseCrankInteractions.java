@@ -50,15 +50,23 @@ public final class HorseCrankInteractions {
 
     /** Player handling honors Icy ownership; system removal/recovery uses the overload below. */
     public static Outcome detachAt(Level level, BlockPos pos, BlockState state, Player player) {
-        if (!level.isClientSide() && !mayPlayerDetach(level, pos, player)) {
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity machine
+                && machine.isGin() && machine.occupied() > 0) {
+            var selected = machine.closest(player);
+            if (!mayPlayerDetach(level, pos, player, selected)) return Outcome.FAIL;
+            selected.detachWorker(true);
+            return Outcome.SUCCESS;
+        }
+        if (!level.isClientSide() && !mayPlayerDetach(level, pos, player, null)) {
             return Outcome.FAIL;
         }
         return detachAt(level, pos, state);
     }
 
-    private static boolean mayPlayerDetach(Level level, BlockPos pos, Player player) {
+    private static boolean mayPlayerDetach(Level level, BlockPos pos, Player player, HorseCrankEngine selected) {
         if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity crank) {
-            UUID assigned = crank.engine().getWorkerUuid();
+            if (selected == null) selected = crank.engine();
+            UUID assigned = selected.getWorkerUuid();
             if (assigned != null && level instanceof ServerLevel server) {
                 Entity current = server.getEntity(assigned);
                 if (current instanceof Mob mob && !mob.isRemoved()) {
@@ -68,7 +76,7 @@ public final class HorseCrankInteractions {
                 }
                 // Ownership/trust cannot be read from an unloaded Icy body's
                 // hint. Vanilla's UUID-aware deferred detach remains available.
-                return !crank.engine().requiresIcyWorkerPermission();
+                return !selected.requiresIcyWorkerPermission();
             }
         }
         // Covers legacy orphan-knot cleanup without a BE worker UUID as well.
@@ -92,7 +100,8 @@ public final class HorseCrankInteractions {
             // otherwise leave a ghost HAS_WORKER bit after the real leash and
             // engine assignment are gone, causing every lead-click to reject
             // with "already has a worker".
-            clearWorkerState(level, pos);
+            if (!(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity machine) || machine.occupied() == 0)
+                clearWorkerState(level, pos);
         }
         return Outcome.SUCCESS;
     }
@@ -176,7 +185,9 @@ public final class HorseCrankInteractions {
 
         AttachmentProfile attachment = AttachmentProfileRegistry.resolve(attachmentStack).orElse(null);
         if (attachment == null) return Outcome.PASS;
-        var machine = AnimalPowerMachinePolicy.horseCrank();
+        if (!(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity target)) return Outcome.FAIL;
+        var machine = target.engine().machinePolicy();
+        if (target.isGin() && attachment.maxWorkingRadius() < MachineRules.gin().radius()) return Outcome.FAIL;
         if (!attachment.supportsMachine(machine.id())) {
             CHPDiagnostics.event("attach_rejected", level, pos, null, null,
                     "reason=attachment_machine_incompatible profile=" + attachment.id() + " machine=" + machine.id());
@@ -187,12 +198,13 @@ public final class HorseCrankInteractions {
         // than merely checking for a knot: an unloaded assigned worker remains
         // reserved, while a loaded worker that has been detached/re-leashed is
         // immediately recognized as stale.
-        if (hasWorker(level, pos, state)) {
+        if (!target.isGin() && hasWorker(level, pos, state)) {
             repairStaleAssignmentBeforeAttach(level, pos, state);
             state = level.getBlockState(pos);
         }
 
-        if (hasWorker(level, pos, state)) {
+        var slot = target.vacantArm();
+        if (slot == null || (target.isGin() ? target.occupied() >= MachineRules.gin().slots() : hasWorker(level, pos, state))) {
             player.displayClientMessage(Component.translatable("tooltip.createhorsepower.horse_crank.alreadyHasWorker"), true);
             return Outcome.SUCCESS;
         }
@@ -232,9 +244,8 @@ public final class HorseCrankInteractions {
             return Outcome.SUCCESS;
         }
 
-        UUID targetCrankUuid = level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be
-                ? be.engine().crankInstanceUuid()
-                : null;
+        if (target.engineFor(mob.getUUID()).isAssignedWorker(mob.getUUID())) return Outcome.FAIL;
+        UUID targetCrankUuid = slot.crankInstanceUuid();
         if (WorkerAttachmentControl.hasForeignMarker(mob, pos, targetCrankUuid)) {
             CHPDiagnostics.event("attach_rejected", level, pos, targetCrankUuid, mob,
                     "reason=worker_owned_by_other_machine old_crank="
@@ -279,7 +290,7 @@ public final class HorseCrankInteractions {
             mob.dropLeash(true, true);
         }
         if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be) {
-            be.engine().attachWorker(mob, profile, attachment, attachmentStack, attachmentItemConsumed);
+            slot.attachWorker(mob, profile, attachment, attachmentStack, attachmentItemConsumed);
         } else {
             level.setBlock(pos, state.setValue(CrankProperties.HAS_WORKER, true), 3);
         }
@@ -312,7 +323,13 @@ public final class HorseCrankInteractions {
     /** Redstone comparator output derived from path efficiency. */
     public static int comparatorOutput(Level level, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be) {
-            if (be.isStoppedByRedstone() || !be.hasValidWorkingBlocks() || be.getGeneratedSpeed() == 0) {
+            switch (MachineRules.forMachine(be.isGin()).comparator()) {
+                case "workers": return be.occupied();
+                case "rpm": return Math.min(15, Math.round(Math.abs(be.getGeneratedSpeed())));
+                case "working": return be.getGeneratedSpeed() == 0 ? 0 : 15;
+                case "rest": return be.anyoneResting() ? 15 : 0;
+            }
+            if (be.isStoppedByRedstone() || (!be.isGin() && !be.hasValidWorkingBlocks()) || be.getGeneratedSpeed() == 0) {
                 return 0;
             }
             float efficiency = be.getEfficiencyPercent();

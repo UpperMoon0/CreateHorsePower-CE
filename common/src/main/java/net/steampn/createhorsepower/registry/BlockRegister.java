@@ -15,5 +15,12 @@ public final class BlockRegister {
     public static final BlockEntry<HorseCrankBlock> HORSE_CRANK = REGISTRATE.block("horse_crank", HorseCrankBlock::new)
             .initialProperties(SharedProperties::stone).properties(p -> p.mapColor(MapColor.STONE)).transform(pickaxeOnly())
             .blockstate((c, p) -> p.simpleBlock(c.getEntry(), AssetLookup.partialBaseModel(c, p))).item().transform(customItemModel()).register();
+    public static final BlockEntry<HorseCrankBlock> HORSE_GIN = REGISTRATE.block("horse_gin", HorseCrankBlock::new)
+            .initialProperties(SharedProperties::stone).properties(p -> p.mapColor(MapColor.WOOD)).transform(pickaxeOnly())
+            .blockstate((c, p) -> p.simpleBlock(c.getEntry(), AssetLookup.partialBaseModel(c, p))).item().transform(customItemModel()).register();
+    public static final com.tterrag.registrate.util.entry.ItemEntry<net.minecraft.world.item.Item> HARNESS =
+            REGISTRATE.item("work_harness", net.minecraft.world.item.Item::new).register();
+    public static final com.tterrag.registrate.util.entry.ItemEntry<net.minecraft.world.item.Item> YOKE =
+            REGISTRATE.item("yoke", net.minecraft.world.item.Item::new).register();
     public static void register() {}
 }

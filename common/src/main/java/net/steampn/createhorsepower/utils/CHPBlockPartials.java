@@ -5,6 +5,7 @@ import net.steampn.createhorsepower.platform.CHPApi;
 
 public class CHPBlockPartials {
     public static final PartialModel HORSE_CRANK_COG = get("horse_crank/inner");
+    public static final PartialModel GIN = get("horse_gin/inner");
     public static PartialModel HORSE_CRANK_BASE = get("horse_crank/block");
 
     public static PartialModel get(String path){

@@ -1,0 +1,18 @@
+{
+  "minimum": 2,
+  "retention": 0.8,
+  "traits": [
+    {
+      "attribute": "minecraft:generic.max_health",
+      "reference": 20,
+      "rpm": 0.2,
+      "min": 0.9,
+      "max": 1.15
+    }
+  ],
+  "work_ticks": 6000,
+  "rest_ticks": 1200,
+  "food": "minecraft:wheat",
+  "feed_ticks": 400,
+  "comparator": "workers"
+}

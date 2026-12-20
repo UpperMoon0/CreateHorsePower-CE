@@ -34,6 +34,94 @@ import java.util.stream.Collectors;
 final class CrankLeashScenario {
     private CrankLeashScenario() {}
 
+    static void dirtTrack(GameTestHelper helper, Player player) {
+        var center = new BlockPos(12, 3, 12);
+        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+            var floor = center.offset(x, -1, z);
+            helper.setBlock(floor.above(), Blocks.AIR);
+            helper.setBlock(floor.above(2), Blocks.AIR);
+            helper.setBlock(floor, x > 0 ? Blocks.DIRT_PATH : Blocks.POLISHED_ANDESITE);
+        }
+        helper.setBlock(center, BlockRegister.HORSE_CRANK.get());
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(center);
+        var crank = (AbstractHorseCrankBlockEntity) level.getBlockEntity(pos);
+        var cow = helper.spawn(EntityType.COW, center.offset(2, 0, 0));
+        cow.setPos(pos.getX() + 3.0, pos.getY() - 0.0625, pos.getZ() + 0.5);
+        cow.setLeashedTo(player, true);
+        HorseCrankInteractions.attachAt(level, pos, level.getBlockState(pos), player, new ItemStack(Items.LEAD));
+        var other = helper.spawn(EntityType.COW, center.offset(-2, 0, 0));
+        other.setLeashedTo(player, true);
+        HorseCrankInteractions.attachAt(level, pos, level.getBlockState(pos), player, new ItemStack(Items.LEAD));
+        helper.assertTrue(crank.occupied() == 1 && other.getLeashHolder() == player, "Crank accepted a second worker");
+        other.discard();
+        helper.succeedWhen(() -> {
+            helper.assertTrue(cow.getX() < pos.getX() - 0.5 && crank.getGeneratedSpeed() != 0,
+                    "Cow must climb from dirt path onto full-height paving under power");
+        });
+    }
+
+    static void team(GameTestHelper helper, Player player) {
+        BlockPos center = new BlockPos(12, 3, 12);
+        for (int x = -5; x <= 5; x++) for (int z = -5; z <= 5; z++) {
+            BlockPos floor = center.offset(x, -1, z);
+            helper.setBlock(floor, Blocks.ICE);
+            helper.setBlock(floor.above(), Blocks.AIR);
+            helper.setBlock(floor.above(2), Blocks.AIR);
+        }
+        helper.setBlock(center, BlockRegister.HORSE_GIN.get());
+        var pos = helper.absolutePos(center);
+        var level = helper.getLevel();
+        var gin = (AbstractHorseCrankBlockEntity) level.getBlockEntity(pos);
+        Cow[] cows = new Cow[5];
+        int i = 0;
+        for (var dir : new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.NORTH}) {
+            Cow cow = helper.spawn(EntityType.COW, center.relative(dir, i == 4 ? 2 : 4));
+            cow.setLeashedTo(player, true);
+            ItemStack held = i == 1 ? new ItemStack(BlockRegister.YOKE.get()) : new ItemStack(Items.LEAD);
+            HorseCrankInteractions.attachAt(level, pos, level.getBlockState(pos), player, held);
+            if (i == 1) {
+                helper.assertTrue(!cow.isLeashed(), "Yoke must replace the vanilla leash");
+                helper.assertTrue(held.isEmpty() || player.getAbilities().instabuild, "Yoke was not consumed");
+            }
+            cows[i++] = cow;
+            helper.assertTrue(gin.occupied() == Math.min(i, 4), "Incorrect team size after attach " + i);
+        }
+        helper.assertTrue(cows[4].getLeashHolder() == player, "Fifth lead was stolen");
+        cows[4].discard();
+        helper.runAfterDelay(20, () -> {
+            var saved = new net.minecraft.nbt.CompoundTag();
+            gin.writeArms(saved, false);
+            var copy = new net.steampn.createhorsepower.blocks.horse_crank.HorseCrankTileEntity(
+                    gin.getType(), pos, level.getBlockState(pos));
+            copy.readArms(saved, false);
+            helper.assertTrue(copy.occupied() == 4, "Disk round trip lost a sweep");
+            for (int j = 0; j < 4; j++) {
+                var id = cows[j].getUUID();
+                helper.assertTrue(copy.engineFor(id).isAssignedWorker(id)
+                        && copy.engineFor(id).crankInstanceUuid().equals(gin.engineFor(id).crankInstanceUuid()),
+                        "Worker identity changed across save");
+            }
+            helper.assertTrue(copy.engineFor(cows[1].getUUID()).attachmentMode()
+                    == net.steampn.createhorsepower.content.attachment.AttachmentMode.YOKE, "Lost yoke mode");
+        });
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(gin.getGeneratedSpeed() > 0, "Gin stalled");
+            float capacity = gin.calculateAddedStressCapacity();
+            helper.assertTrue(capacity > 0, "Missing team stress");
+            gin.engineFor(cows[1].getUUID()).detachWorker(true);
+            helper.assertTrue(gin.occupied() == 3 && gin.calculateAddedStressCapacity() < capacity, "Capacity did not fall");
+        });
+        helper.runAfterDelay(125, () -> {
+            helper.assertTrue(gin.occupied() == 3 && gin.getGeneratedSpeed() > 0, "Independent worker loss");
+            for (int j : new int[]{0, 2, 3})
+                helper.assertTrue(gin.engineFor(cows[j].getUUID()).isWorking() && cows[j].isLeashed(), "Lost sweep " + j);
+            helper.setBlock(center, Blocks.AIR);
+            for (int j = 0; j < 4; j++) helper.assertFalse(cows[j].isLeashed(), "Orphaned leash");
+            helper.succeed();
+        });
+    }
+
     static void run(GameTestHelper helper, Player player) {
         BlockPos center = new BlockPos(12, 3, 12);
         for (BlockPos offset : HorseCrankEngine.generateOffsetsForRadius(2.5f)) {

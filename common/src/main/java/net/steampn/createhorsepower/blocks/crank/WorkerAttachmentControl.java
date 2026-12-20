@@ -61,8 +61,8 @@ public final class WorkerAttachmentControl {
             // up the legacy BE-local detach policy.
             if (serverLevel.hasChunkAt(crankPos)
                     && serverLevel.getBlockEntity(crankPos) instanceof AnimalPowerAccess machine
-                    && crankUuid.equals(machine.animalPowerEngine().crankInstanceUuid())) {
-                machine.animalPowerEngine().consumeDeferredDetachPolicy(mob.getUUID());
+                    && crankUuid.equals(machine.engineFor(mob.getUUID()).crankInstanceUuid())) {
+                machine.engineFor(mob.getUUID()).consumeDeferredDetachPolicy(mob.getUUID());
             }
             WorkerRecoveryQueue.cancelRecovery(mob);
             if (stale != null) {
@@ -190,8 +190,8 @@ public final class WorkerAttachmentControl {
         }
 
         if (level.getBlockEntity(crankPos) instanceof AnimalPowerAccess machine
-                && crankUuid.equals(machine.animalPowerEngine().crankInstanceUuid())
-                && machine.animalPowerEngine().isAssignedWorker(mob.getUUID())) {
+                && crankUuid.equals(machine.engineFor(mob.getUUID()).crankInstanceUuid())
+                && machine.engineFor(mob.getUUID()).isAssignedWorker(mob.getUUID())) {
             CHPDiagnostics.event("attachment_recovery_valid", level, crankPos, crankUuid, mob, "owner_still_live=true");
             return RecoveryResult.VALID;
         }
@@ -200,18 +200,18 @@ public final class WorkerAttachmentControl {
         // level SavedData store existed. New detach requests are persisted at level scope.
         boolean dropLead = true;
         boolean hasLegacyDeferredPolicy = level.getBlockEntity(crankPos) instanceof AnimalPowerAccess machine
-                && crankUuid.equals(machine.animalPowerEngine().crankInstanceUuid())
-                && machine.animalPowerEngine().hasDeferredDetachPolicy(mob.getUUID());
+                && crankUuid.equals(machine.engineFor(mob.getUUID()).crankInstanceUuid())
+                && machine.engineFor(mob.getUUID()).hasDeferredDetachPolicy(mob.getUUID());
         if (hasLegacyDeferredPolicy) {
             AnimalPowerAccess machine = (AnimalPowerAccess) level.getBlockEntity(crankPos);
-            dropLead = machine.animalPowerEngine().deferredDetachDropLead(mob.getUUID());
+            dropLead = machine.engineFor(mob.getUUID()).deferredDetachDropLead(mob.getUUID());
         }
 
         releasePersistedAttachment(mob, level, crankPos, dropLead);
 
         if (hasLegacyDeferredPolicy) {
             AnimalPowerAccess machine = (AnimalPowerAccess) level.getBlockEntity(crankPos);
-            machine.animalPowerEngine().consumeDeferredDetachPolicy(mob.getUUID());
+            machine.engineFor(mob.getUUID()).consumeDeferredDetachPolicy(mob.getUUID());
         }
         removeDurableIfOwnedBy(level, mob.getUUID(), crankPos, crankUuid);
         CHPDiagnostics.event("attachment_recovered", level, crankPos, crankUuid, mob,

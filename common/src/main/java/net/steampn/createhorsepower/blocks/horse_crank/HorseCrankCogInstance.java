@@ -11,6 +11,6 @@ public class HorseCrankCogInstance extends SingleAxisRotatingVisual<HorseCrankTi
     public HorseCrankCogInstance(
         VisualizationContext context,
         HorseCrankTileEntity blockEntity, float partialTick) {
-        super(context, blockEntity, partialTick, Models.partial(CHPBlockPartials.HORSE_CRANK_COG));
+        super(context, blockEntity, partialTick, Models.partial(blockEntity.isGin() ? CHPBlockPartials.GIN : CHPBlockPartials.HORSE_CRANK_COG));
     }
 }

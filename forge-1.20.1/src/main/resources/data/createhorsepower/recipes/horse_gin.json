@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " W ",
+    "GCG",
+    "AAA"
+  ],
+  "key": {
+    "W": {
+      "item": "minecraft:oak_log"
+    },
+    "G": {
+      "item": "create:large_cogwheel"
+    },
+    "C": {
+      "item": "createhorsepower:horse_crank"
+    },
+    "A": {
+      "item": "create:andesite_alloy"
+    }
+  },
+  "result": {
+    "item": "createhorsepower:horse_gin"
+  }
+}

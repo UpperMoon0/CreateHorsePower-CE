@@ -14,7 +14,7 @@ abstract class LeashFenceKnotMixin {
     private void createhorsepower$allowCrankAnchor(CallbackInfoReturnable<Boolean> callback) {
         LeashFenceKnotEntity knot = (LeashFenceKnotEntity) (Object) this;
         // A higher-priority datapack may remove the crank from the vanilla fence tag.
-        if (knot.level().getBlockState(knot.getPos()).is(BlockRegister.HORSE_CRANK.get())) {
+        if (knot.level().getBlockState(knot.getPos()).getBlock() instanceof net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlock) {
             callback.setReturnValue(true);
         }
     }

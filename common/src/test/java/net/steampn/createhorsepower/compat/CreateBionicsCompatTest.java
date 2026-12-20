@@ -16,6 +16,15 @@ class CreateBionicsCompatTest {
     }
 
     @Test
+    void repleteOwnsFuelAndRequiresAllTwelveParts() {
+        assertFalse(CreateBionicsCompat.repleteReady(11, 200, false));
+        assertFalse(CreateBionicsCompat.repleteReady(12, 0, false));
+        assertFalse(CreateBionicsCompat.repleteReady(12, 10, true));
+        assertTrue(CreateBionicsCompat.repleteReady(12, 10, false));
+        assertTrue(CreateBionicsCompat.repleteReady(12, -1, false));
+    }
+
+    @Test
     void requiresFullAssemblyFuelAndFreeMovement() {
         assertFalse(CreateBionicsCompat.operational(2, 100, false, false, false));
         assertFalse(CreateBionicsCompat.operational(3, 0, false, false, false));

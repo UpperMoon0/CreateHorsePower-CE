@@ -20,15 +20,175 @@ import java.util.List;
  */
 public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlockEntity implements HorseCrankEngine.Host, HorseCrankAccess {
 
-    private final HorseCrankEngine engine = new HorseCrankEngine(this, CHPApi.config().defaultRedstoneMode());
+    // Each sweep has an independent persistent owner, backend, AI and recovery lifecycle.
+    private final HorseCrankEngine[] arms;
+    private final HorseCrankEngine engine;
+    private boolean updatingArms;
+    private boolean kineticDirty;
+    private boolean syncDirty;
+    private String clientStatus;
+    private String clientWorkers;
+    private int lastSignal = -1;
+    private boolean teamReady;
+    private double phase = Double.NaN;
+
+    @Override public boolean hasTeam() { return !isGin() || teamReady; }
+
+    @Override public double align(AnimalPowerEngine arm, double current, double delta) {
+        if (!isGin() || !Double.isFinite(phase)) return delta;
+        for (int i = 0; i < arms.length; i++) if (arms[i] == arm) {
+            double error = WorkerOrbitMovement.normalizeAngle(phase + i * Math.PI / 2 - current);
+            // Approach the sweep gradually. Never snap a mob through a wall or skip a floor check.
+            double correction = Math.max(-0.5, Math.min(0.5, error * 2));
+            return delta + Math.abs(delta) * correction;
+        }
+        return delta;
+    }
+
+    public HorseCrankEngine closest(net.minecraft.world.entity.player.Player player) {
+        double distance = Double.POSITIVE_INFINITY;
+        HorseCrankEngine result = engine();
+        for (var arm : arms) {
+            var mob = arm.getLoadedWorkerForDiagnostics();
+            if (mob != null && arm.getWorkerUuid() != null && mob.distanceToSqr(player) < distance) {
+                result = arm;
+                distance = mob.distanceToSqr(player);
+            }
+        }
+        return result;
+    }
+
+    private void prepareTeam() {
+        int eligible = 0;
+        phase = Double.NaN;
+        for (int i = 0; i < arms.length; i++) {
+            var arm = arms[i];
+            if (arm.getWorkerUuid() == null || !arm.canPhysicallyWork() || arm.isScriptVetoed()) continue;
+            eligible++;
+            if (!Double.isFinite(phase) && arm.isWorking()) phase = arm.orbitAngle() - i * Math.PI / 2;
+        }
+        teamReady = eligible >= MachineRules.gin().minimum();
+    }
+
+    public boolean anyoneResting() {
+        for (var arm : arms) if (arm.resting()) return true;
+        return false;
+    }
     private boolean needsLoadedGeneratorReconciliation;
 
     public AbstractHorseCrankBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+        boolean gin = state.is(net.steampn.createhorsepower.registry.BlockRegister.HORSE_GIN.get());
+        arms = new HorseCrankEngine[gin ? 4 : 1];
+        for (int i = 0; i < arms.length; i++) {
+            arms[i] = gin ? new HorseCrankEngine(this, CHPApi.config().defaultRedstoneMode(),
+                    net.steampn.createhorsepower.content.machine.AnimalPowerMachinePolicy.ginArm())
+                    : new HorseCrankEngine(this, CHPApi.config().defaultRedstoneMode());
+        }
+        engine = arms[0];
+    }
+
+    public boolean isGin() { return arms.length > 1; }
+
+    public int occupied() {
+        int count = 0;
+        for (var arm : arms) if (arm.getWorkerUuid() != null) count++;
+        return count;
+    }
+
+    @Override
+    public HorseCrankEngine engineFor(java.util.UUID worker) {
+        for (var arm : arms) if (arm.isAssignedWorker(worker)) return arm;
+        for (var arm : arms) if (worker != null && arm.hasDeferredDetachPolicy(worker)) return arm;
+        return engine();
+    }
+
+    public HorseCrankEngine vacantArm() {
+        for (var arm : arms) if (arm.getWorkerUuid() == null) return arm;
+        return null;
+    }
+
+    public void writeArms(net.minecraft.nbt.CompoundTag tag, boolean packet) {
+        if (packet) {
+            tag.putString("PowerStatus", statusLine());
+            tag.putString("PowerWorkers", workerDetails(false));
+        }
+        arms[0].write(tag, packet);
+        for (int i = 1; i < arms.length; i++) {
+            var child = new net.minecraft.nbt.CompoundTag();
+            arms[i].write(child, packet);
+            tag.put("Sweep" + i, child);
+        }
+    }
+
+    public void readArms(net.minecraft.nbt.CompoundTag tag, boolean packet) {
+        if (packet) {
+            clientStatus = tag.getString("PowerStatus");
+            clientWorkers = tag.getString("PowerWorkers");
+        }
+        arms[0].read(tag, packet);
+        for (int i = 1; i < arms.length; i++) arms[i].read(tag.getCompound("Sweep" + i), packet);
+    }
+
+    @Override
+    public void onCrankRemoved() {
+        for (var arm : arms) if (!isGin() || arm.getWorkerUuid() != null) arm.onCrankRemoved();
+    }
+
+    @Override
+    public net.steampn.createhorsepower.content.crank.RedstoneMode cycleRedstoneMode() {
+        var mode = arms[0].cycleRedstoneMode();
+        for (int i = 1; i < arms.length; i++) arms[i].setRedstoneMode(mode);
+        return mode;
+    }
+
+    @Override
+    public void setRedstoneMode(net.steampn.createhorsepower.content.crank.RedstoneMode mode) {
+        for (var arm : arms) arm.setRedstoneMode(mode);
+    }
+
+    public boolean tryFeed(net.minecraft.world.item.ItemStack stack, net.minecraft.world.entity.player.Player player) {
+        var rules = MachineRules.forMachine(isGin());
+        if (rules.feed() == 0 || !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(rules.food())) return false;
+        for (var arm : arms) {
+            if (!arm.resting()) continue;
+            if (!player.level().isClientSide() && arm.feed() && !player.getAbilities().instabuild) stack.shrink(1);
+            return true;
+        }
+        return false;
+    }
+
+    public String workerDetails(boolean withIds) {
+        var lines = new java.util.StringJoiner("\n");
+        for (int i = 0; i < arms.length; i++) {
+            var arm = arms[i];
+            if (arm.getWorkerUuid() != null)
+                lines.add((i + 1) + ". " + arm.details() + (withIds ? " " + arm.getWorkerUuid() : ""));
+        }
+        return lines.toString();
+    }
+
+    public String statusLine() {
+        return String.format(java.util.Locale.ROOT, "%s %d/%d | %.1f RPM | %.0f SU | %d%% | %s",
+                isGin() ? "Gin" : "Crank", occupied(), MachineRules.forMachine(isGin()).slots(), getGeneratedSpeed(),
+                Math.abs(getGeneratedSpeed()) * totalCapacity(), engine().getEfficiencyPercent(), getRedstoneMode().getSerializedName());
+    }
+
+    private float totalCapacity() {
+        float speed = Math.abs(getGeneratedSpeed());
+        if (speed == 0) return 0;
+        float total = 0;
+        int rank = 0;
+        for (int i = 0; i < arms.length; i++) {
+            float stress = arms[i].outputStress();
+            if (stress > 0) total += stress * MachineRules.forMachine(isGin()).weight(i, rank++);
+        }
+        return total / speed;
     }
 
     @Override
     public HorseCrankEngine engine() {
+        for (var arm : arms) if (arm.getWorkerUuid() != null) return arm;
         return engine;
     }
 
@@ -66,6 +226,7 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     @Override
     public void setWorkerPresent(boolean present) {
+        if (isGin() && !present && occupied() > 1) return;
         BlockState state = blockState();
         if (state.hasProperty(CrankProperties.HAS_WORKER) && state.getValue(CrankProperties.HAS_WORKER) != present) {
             setBlockState(state.setValue(CrankProperties.HAS_WORKER, present));
@@ -83,11 +244,13 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     @Override
     public void refreshKinetic() {
+        if (updatingArms) { kineticDirty = true; return; }
         this.updateGeneratedRotation();
     }
 
     @Override
     public void syncToClient() {
+        if (updatingArms) { syncDirty = true; return; }
         this.notifyUpdate();
     }
 
@@ -123,23 +286,36 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
      */
     protected final void markLoadedGeneratorForReconciliation(boolean clientPacket) {
         if (!clientPacket) {
-            needsLoadedGeneratorReconciliation = engine.getWorkerUuid() != null && !hasSource();
+            needsLoadedGeneratorReconciliation = occupied() > 0 && !hasSource();
         }
     }
 
     @Override
     public float getGeneratedSpeed() {
-        return engine.generatedSpeed();
+        if (arms == null) return 0;
+        if (!isGin()) return engine.generatedSpeed();
+        int running = 0;
+        float slowest = Float.POSITIVE_INFINITY;
+        for (var arm : arms) {
+            float rpm = Math.abs(arm.generatedSpeed());
+            if (rpm > 0) { running++; slowest = Math.min(slowest, rpm); }
+        }
+        return running >= MachineRules.gin().minimum() ? slowest * MachineRules.gin().speed() : 0;
     }
 
     @Override
     public float calculateAddedStressCapacity() {
-        return engine.addedStressCapacity();
+        if (arms == null) return 0;
+        if (!isGin()) return engine.addedStressCapacity();
+        return lastCapacityProvided = totalCapacity();
     }
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
-        engine.buildGoggleTooltip(tooltip);
+        if (isGin()) tooltip.add(Component.literal(clientStatus == null ? statusLine() : clientStatus));
+        String details = clientWorkers == null ? workerDetails(false) : clientWorkers;
+        details.lines().forEach(line -> tooltip.add(Component.literal(line)));
+        if (!isGin()) engine().buildGoggleTooltip(tooltip);
         super.addToGoggleTooltip(tooltip, isPlayerSneaking);
         return true;
     }
@@ -161,11 +337,24 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
                 // also precedes legacy direction handling, which clears speed.
                 updateGeneratedRotation();
             }
-            engine.beforeHostTick();
+            for (var arm : arms) arm.beforeHostTick();
         }
         super.tick();
         if (this.level != null && !this.level.isClientSide()) {
-            engine.afterHostTick();
+            if (isGin()) prepareTeam();
+            updatingArms = isGin();
+            try {
+                for (var arm : arms) if (!isGin() || arm.getWorkerUuid() != null) arm.afterHostTick();
+            } finally {
+                updatingArms = false;
+            }
+            if (kineticDirty) { kineticDirty = false; refreshKinetic(); }
+            if (syncDirty) { syncDirty = false; syncToClient(); }
+            int signal = HorseCrankInteractions.comparatorOutput(level, worldPosition);
+            if (lastSignal != signal) {
+                lastSignal = signal;
+                level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
+            }
         }
     }
 }

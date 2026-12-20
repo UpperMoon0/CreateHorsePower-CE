@@ -1,0 +1,1104 @@
+package net.steampn.createhorsepower.gametest;
+
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.content.kinetics.base.HorizontalKineticBlock;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.content.kinetics.base.RotatedPillarKineticBlock;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.AABB;
+import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
+import net.steampn.createhorsepower.blocks.crank.CrankProperties;
+import net.steampn.createhorsepower.blocks.crank.HorseCrankEngine;
+import net.steampn.createhorsepower.blocks.crank.HorseCrankInteractions;
+import net.steampn.createhorsepower.blocks.crank.WorkerActivityControl;
+import net.steampn.createhorsepower.blocks.crank.WorkerAttachmentControl;
+import net.steampn.createhorsepower.blocks.crank.WorkerRecoveryQueue;
+import net.steampn.createhorsepower.content.path.PathEvaluator;
+import net.steampn.createhorsepower.content.stats.WorkerResolver;
+import net.steampn.createhorsepower.platform.CHPApi;
+import net.steampn.createhorsepower.platform.DeferredDetachStore;
+import net.steampn.createhorsepower.registry.BlockRegister;
+import net.steampn.createhorsepower.utils.CHPUtils;
+import java.util.UUID;
+
+/** Shared scenarios invoked through loader-specific GameTest annotations. */
+final class HorsePowerLifecycleGameScenarios {
+    static void assertOnlyRealCapacity(GameTestHelper helper, java.util.List<KineticBlockEntity> nodes, String stage) {
+        java.util.Set<com.simibubi.create.content.kinetics.KineticNetwork> seen = new java.util.HashSet<>();
+        for (KineticBlockEntity node : nodes) if (!node.isRemoved() && node.hasNetwork()) {
+            var net = node.getOrCreateNetwork();
+            if (!seen.add(net)) continue;
+            float expected = 0;
+            for (var source : net.sources.entrySet()) expected += source.getValue() * Math.abs(source.getKey().getGeneratedSpeed());
+            float actual = net.calculateCapacity();
+
+            helper.assertTrue(Math.abs(actual - expected) < 0.001F,
+                    "fully loaded network must not retain ghost capacity at " + stage + ": actual=" + actual + " realSources=" + expected);
+        }
+    }
+
+    static void missingWorkerInUnloadedChunkStaysReserved(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(0, 1, 0);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+        HorseCrankEngine engine = crank.engine();
+        ServerLevel level = helper.getLevel();
+        BlockPos workerPos = crank.getBlockPos().offset(1024, 0, 1024);
+        UUID workerUuid = UUID.randomUUID();
+        helper.assertFalse(level.hasChunkAt(workerPos), "worker fixture chunk must start unloaded");
+        engine.setWorkerUuidForTesting(workerUuid);
+        CompoundTag savedEngine = new CompoundTag();
+        engine.write(savedEngine, false);
+        savedEngine.putLong("WorkerPos", workerPos.asLong());
+        savedEngine.getList("AnimalPowerWorkers", 10).getCompound(0).putLong("Pos", workerPos.asLong());
+        engine.read(savedEngine, false);
+        level.setBlock(crank.getBlockPos(), crank.getBlockState().setValue(CrankProperties.HAS_WORKER, true), 3);
+        helper.assertTrue(level.getEntity(workerUuid) == null,
+                "fixture must have no indexed worker entity");
+        for (int i = 0; i <= HorseCrankEngine.MISSING_WORKER_GRACE_TICKS; i++) {
+            engine.afterHostTick();
+        }
+        helper.assertTrue(engine.isAssignedWorker(workerUuid),
+                "unloaded saved worker must remain reserved after more than the missing-worker grace");
+        helper.assertTrue(level.getBlockState(crank.getBlockPos()).getValue(CrankProperties.HAS_WORKER),
+                "unloaded worker reservation must retain HAS_WORKER");
+        helper.assertTrue(engine.generatedSpeed() == 0.0F && !engine.isWorking(),
+                "unavailable worker must not produce kinetic output");
+        helper.assertTrue(CHPApi.deferredDetaches().get(level, workerUuid) == null,
+                "waiting for an unloaded worker must not manufacture a detach request");
+        helper.assertFalse(level.hasChunkAt(workerPos), "worker reconciliation must not force-load its chunk");
+        helper.succeed();
+    }
+
+    static void missingWorkerInReadyChunksEventuallyDetaches(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(0, 1, 0);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+        HorseCrankEngine engine = crank.engine();
+        ServerLevel level = helper.getLevel();
+        BlockPos workerPos = crank.getBlockPos();
+        UUID workerUuid = UUID.randomUUID();
+        UUID crankUuid = engine.crankInstanceUuid();
+        engine.setWorkerUuidForTesting(workerUuid);
+        CompoundTag savedEngine = new CompoundTag();
+        engine.write(savedEngine, false);
+        savedEngine.putLong("WorkerPos", workerPos.asLong());
+        savedEngine.getList("AnimalPowerWorkers", 10).getCompound(0).putLong("Pos", workerPos.asLong());
+        // Do not install the reservation until readiness is established: ordinary
+        // scheduled crank ticks during the wait must not race the assertions.
+        engine.setWorkerUuidForTesting(null);
+        int radius = (int) Math.ceil(Math.max(8.0D, engine.getWorkerRadius() + 4.0D));
+        int minX = (workerPos.getX() - radius) >> 4;
+        int maxX = (workerPos.getX() + radius) >> 4;
+        int minZ = (workerPos.getZ() - radius) >> 4;
+        int maxZ = (workerPos.getZ() + radius) >> 4;
+        // Only prepare the fixture's bounded worker-search area. Loading block
+        // chunks is not treated as proof that their entity storage is ready.
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                level.getChunk(x, z);
+            }
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(level.isPositionEntityTicking(workerPos),
+                            "fixture worker position must be entity-ticking before absence is authoritative");
+                    for (int x = minX; x <= maxX; x++) {
+                        for (int z = minZ; z <= maxZ; z++) {
+                            helper.assertTrue(level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(x, z)),
+                                    "all bounded search chunks must finish loading entity storage");
+                        }
+                    }
+                })
+                .thenExecute(() -> {
+                    engine.read(savedEngine, false);
+                    level.setBlock(crank.getBlockPos(),
+                            crank.getBlockState().setValue(CrankProperties.HAS_WORKER, true), 3);
+                    helper.assertTrue(level.getEntity(workerUuid) == null,
+                            "ready fixture must truly lack the saved worker UUID");
+                    for (int i = 0; i <= HorseCrankEngine.MISSING_WORKER_GRACE_TICKS; i++) {
+                        engine.afterHostTick();
+                    }
+                    helper.assertFalse(engine.isAssignedWorker(workerUuid),
+                            "genuinely missing worker must not remain reserved after authoritative grace");
+                    helper.assertFalse(level.getBlockState(crank.getBlockPos()).getValue(CrankProperties.HAS_WORKER),
+                            "confirmed missing worker cleanup must clear HAS_WORKER");
+                    DeferredDetachStore.Entry deferred = CHPApi.deferredDetaches().get(level, workerUuid);
+                    helper.assertTrue(deferred != null && deferred.matches(crank.getBlockPos(), crankUuid)
+                                    && deferred.dropLead(),
+                            "missing worker cleanup must persist the exact owner's drop-on-detach policy");
+                })
+                .thenSucceed();
+    }
+
+    static void tickingUnleashedWorkerStillDetaches(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(0, 1, 0);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+        HorseCrankEngine engine = crank.engine();
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        horse.setNoAi(true);
+        horse.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(level, crank.getBlockPos()), false);
+        engine.attachWorker(horse, WorkerResolver.resolve(horse));
+        UUID workerUuid = horse.getUUID();
+        AABB dropArea = new AABB(crank.getBlockPos()).inflate(8.0D);
+        int initialLeads = level.getEntitiesOfClass(ItemEntity.class, dropArea,
+                        item -> item.getItem().is(Items.LEAD)).stream()
+                .mapToInt(item -> item.getItem().getCount()).sum();
+        horse.dropLeash(true, true);
+        engine.afterHostTick();
+        for (int i = 0; i <= HorseCrankEngine.MISSING_ATTACHMENT_GRACE_TICKS; i++) {
+            // Run the real entity tick, including tickCount and vanilla leash processing.
+            level.tickNonPassenger(horse);
+            engine.afterHostTick();
+        }
+        helper.assertFalse(engine.isAssignedWorker(workerUuid),
+                "a genuinely unleaded, ticking worker must eventually detach");
+        helper.assertFalse(level.getBlockState(crank.getBlockPos()).getValue(CrankProperties.HAS_WORKER),
+                "confirmed broken leash must clear HAS_WORKER");
+        helper.assertFalse(WorkerAttachmentControl.hasMarker(horse),
+                "confirmed detach must clear the owned attachment marker");
+        helper.assertTrue(CHPApi.deferredDetaches().get(level, workerUuid) == null,
+                "loaded-worker detach must not leave a deferred detach record");
+        int finalLeads = level.getEntitiesOfClass(ItemEntity.class, dropArea,
+                        item -> item.getItem().is(Items.LEAD)).stream()
+                .mapToInt(item -> item.getItem().getCount()).sum();
+        helper.assertTrue(finalLeads == initialLeads + 1,
+                "engine cleanup must not duplicate the lead already dropped by the broken leash");
+        helper.succeed();
+    }
+
+    static void durableNoDropDetachSurvivesCrankReplacement(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(0, 1, 0);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+        HorseCrankEngine engine = crank.engine();
+        ServerLevel level = helper.getLevel();
+
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        LeashFenceKnotEntity knot = LeashFenceKnotEntity.getOrCreateKnot(level, crank.getBlockPos());
+        horse.setLeashedTo(knot, true);
+        engine.setWorkerUuidForTesting(horse.getUUID());
+        engine.setCachedWorkerMobForTesting(horse);
+        WorkerAttachmentControl.markAttached(horse, crank.getBlockPos(), engine.crankInstanceUuid());
+        engine.controlWorkerAiForTesting(horse);
+
+        CompoundTag savedWorker = new CompoundTag();
+        horse.saveWithoutId(savedWorker);
+        UUID workerUuid = horse.getUUID();
+        UUID oldCrankUuid = engine.crankInstanceUuid();
+
+        horse.discard();
+        engine.setCachedWorkerMobForTesting(null);
+        engine.detachWorker(false);
+
+        var durable = CHPApi.deferredDetaches().get(level, workerUuid);
+        helper.assertTrue(durable != null && !durable.dropLead(),
+                "detach(false) must persist a no-drop policy at level scope while worker is unloaded");
+        helper.assertTrue(durable != null && durable.matches(crank.getBlockPos(), oldCrankUuid),
+                "durable detach record must retain crank position and instance UUID");
+
+        level.destroyBlock(crank.getBlockPos(), false);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity replacement = requireCrank(helper, localCrankPos);
+        helper.assertFalse(oldCrankUuid.equals(replacement.engine().crankInstanceUuid()),
+                "replacement crank must not inherit the old instance UUID");
+
+        Horse[] reloadedHolder = new Horse[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(level.getEntity(workerUuid) == null,
+                        "discarded worker must leave the level UUID index before reload"))
+                .thenExecute(() -> {
+                    Horse reloaded = EntityType.HORSE.create(level);
+                    helper.assertTrue(reloaded != null, "horse must be creatable for reload regression");
+                    reloaded.load(savedWorker);
+                    helper.assertTrue(level.addFreshEntity(reloaded),
+                            "reloaded worker must register for durable detach recovery");
+                    reloadedHolder[0] = reloaded;
+                    WorkerRecoveryQueue.enqueue(reloaded, level);
+                })
+                .thenExecute(() -> {
+                    Horse reloaded = reloadedHolder[0];
+                    helper.assertTrue(reloaded != null, "reloaded worker fixture must be initialized");
+                    helper.assertTrue(level.getEntity(workerUuid) == reloaded,
+                            "reloaded worker must be visible in the level UUID index");
+                    long leadsBefore = level.getEntitiesOfClass(ItemEntity.class,
+                                    new AABB(reloaded.blockPosition()).inflate(6.0D),
+                                    item -> item.getItem().is(Items.LEAD)).size();
+                    reloaded.tickCount++;
+                    WorkerRecoveryQueue.process(level);
+                    helper.assertFalse(WorkerAttachmentControl.hasMarker(reloaded),
+                            "durable detach recovery must clear the attachment marker");
+                    helper.assertFalse(WorkerActivityControl.hasMarker(reloaded),
+                            "durable detach recovery must clear the CHP activity marker");
+                    helper.assertFalse(reloaded.isNoAi(),
+                            "durable detach recovery must restore CHP-owned NoAI suppression");
+                    helper.assertTrue(CHPApi.deferredDetaches().get(level, workerUuid) == null,
+                            "durable detach policy must be consumed after worker recovery");
+                    long droppedLeads = level.getEntitiesOfClass(ItemEntity.class,
+                                    new AABB(reloaded.blockPosition()).inflate(6.0D),
+                                    item -> item.getItem().is(Items.LEAD))
+                            .size();
+                    helper.assertTrue(droppedLeads == leadsBefore,
+                            "detach(false) must not create an additional lead after crank replacement");
+                })
+                .thenSucceed();
+    }
+
+    static void workerFirstRecoveryRetriesWhenLiveCrankChunkLoads(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        BlockPos delayedCrankPos = horse.blockPosition().offset(1024, 0, 1024);
+        UUID delayedCrankUuid = UUID.randomUUID();
+
+        helper.assertFalse(level.hasChunkAt(delayedCrankPos),
+                "delayed crank chunk must begin unloaded");
+        helper.assertTrue(WorkerActivityControl.acquire(horse, delayedCrankPos, delayedCrankUuid),
+                "fixture must create CHP-owned NoAI suppression");
+        WorkerAttachmentControl.markAttached(horse, delayedCrankPos, delayedCrankUuid);
+
+        CompoundTag savedWorker = new CompoundTag();
+        horse.saveWithoutId(savedWorker);
+        UUID workerUuid = horse.getUUID();
+        horse.discard();
+
+        Horse[] reloadedHolder = new Horse[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(level.getEntity(workerUuid) == null,
+                        "discarded worker must leave the level UUID index before worker-first reload"))
+                .thenExecute(() -> {
+                    Horse reloaded = EntityType.HORSE.create(level);
+                    helper.assertTrue(reloaded != null,
+                            "worker must be creatable for worker-first reload regression");
+                    reloaded.load(savedWorker);
+                    helper.assertTrue(level.addFreshEntity(reloaded),
+                            "reloaded worker must register before the delayed crank chunk");
+                    helper.assertTrue(level.getEntity(workerUuid) == reloaded,
+                            "reloaded worker must own its UUID before recovery starts");
+                    reloadedHolder[0] = reloaded;
+                    helper.assertTrue(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                            "EntityJoinLevel must queue the marked worker without a test-only enqueue");
+
+                    // GameTest fixture mobs are not guaranteed to receive a scheduled
+                    // Mob tick. Cross only the production queue's post-join eligibility
+                    // sentinel so this test exercises recovery, not scheduler timing.
+                    reloaded.tickCount++;
+                    WorkerRecoveryQueue.process(level);
+
+                    helper.assertFalse(level.hasChunkAt(delayedCrankPos),
+                            "deferred recovery must not force-load the live crank chunk");
+                    helper.assertTrue(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                            "worker-first recovery must remain queued while the crank chunk is unavailable");
+                    helper.assertTrue(WorkerAttachmentControl.isOwnedBy(
+                                    reloaded, delayedCrankPos, delayedCrankUuid),
+                            "deferred recovery must preserve the valid attachment marker");
+                    helper.assertTrue(WorkerActivityControl.isOwnedBy(
+                                    reloaded, delayedCrankPos, delayedCrankUuid),
+                            "deferred recovery must preserve the valid AI-suppression marker");
+                    helper.assertTrue(reloaded.isNoAi(),
+                            "deferred recovery must keep CHP-owned AI suppression active");
+
+                    // Simulate the neighboring crank chunk arriving later. getChunk()
+                    // is intentional here: the assertion above proves recovery itself
+                    // did not load it.
+                    level.getChunk(delayedCrankPos.getX() >> 4, delayedCrankPos.getZ() >> 4);
+                    helper.assertTrue(level.hasChunkAt(delayedCrankPos),
+                            "fixture must explicitly load the delayed crank chunk");
+                    level.setBlock(delayedCrankPos,
+                            BlockRegister.HORSE_CRANK.get().defaultBlockState()
+                                    .setValue(CrankProperties.HAS_WORKER, true),
+                            3);
+                    BlockEntity delayedBlockEntity = level.getBlockEntity(delayedCrankPos);
+                    helper.assertTrue(delayedBlockEntity instanceof AbstractHorseCrankBlockEntity,
+                            "delayed chunk must expose the original horse crank block entity");
+                    AbstractHorseCrankBlockEntity delayedCrank =
+                            (AbstractHorseCrankBlockEntity) delayedBlockEntity;
+                    delayedCrank.engine().setCrankInstanceUuidForTesting(delayedCrankUuid);
+                    delayedCrank.engine().setWorkerUuidForTesting(workerUuid);
+
+                    // This is the next production queue pass after the crank becomes
+                    // inspectable. It must recognize the exact live crank and finish.
+                    WorkerRecoveryQueue.process(level);
+
+                    helper.assertFalse(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                            "recovery must complete after the matching live crank becomes inspectable");
+                    helper.assertTrue(level.getBlockEntity(delayedCrankPos) == delayedCrank,
+                            "delayed crank block entity must remain live while recovery completes");
+                    helper.assertTrue(delayedCrank.engine().isAssignedWorker(workerUuid),
+                            "matching delayed crank must still claim the reloaded worker");
+                    helper.assertTrue(WorkerAttachmentControl.isOwnedBy(
+                                    reloaded, delayedCrankPos, delayedCrankUuid),
+                            "live crank recovery must preserve exact attachment ownership");
+                    helper.assertTrue(WorkerActivityControl.isOwnedBy(
+                                    reloaded, delayedCrankPos, delayedCrankUuid),
+                            "live crank recovery must preserve exact AI-suppression ownership");
+                    helper.assertTrue(reloaded.isNoAi(),
+                            "a still-live crank must keep the worker AI suppressed");
+
+                    WorkerActivityControl.releaseFromMarker(reloaded);
+                    WorkerAttachmentControl.clearIfOwnedBy(reloaded, delayedCrankPos, delayedCrankUuid);
+                    level.destroyBlock(delayedCrankPos, false);
+                })
+                .thenSucceed();
+    }
+
+    static void workerFirstRecoveryConsumesOrphanWhenDelayedChunkLoads(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        BlockPos delayedCrankPos = horse.blockPosition().offset(1536, 0, 1536);
+        UUID delayedCrankUuid = UUID.randomUUID();
+
+        helper.assertFalse(level.hasChunkAt(delayedCrankPos),
+                "delayed orphan crank chunk must begin unloaded");
+        helper.assertTrue(WorkerActivityControl.acquire(horse, delayedCrankPos, delayedCrankUuid),
+                "fixture must create CHP-owned NoAI suppression");
+        WorkerAttachmentControl.markAttached(horse, delayedCrankPos, delayedCrankUuid);
+
+        CompoundTag savedWorker = new CompoundTag();
+        horse.saveWithoutId(savedWorker);
+        UUID workerUuid = horse.getUUID();
+        horse.discard();
+
+        Horse[] reloadedHolder = new Horse[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(level.getEntity(workerUuid) == null,
+                        "discarded worker must leave the level UUID index before orphan reload"))
+                .thenExecute(() -> {
+                    Horse reloaded = EntityType.HORSE.create(level);
+                    helper.assertTrue(reloaded != null,
+                            "worker must be creatable for worker-first orphan regression");
+                    reloaded.load(savedWorker);
+                    helper.assertTrue(level.addFreshEntity(reloaded),
+                            "reloaded worker must register before the delayed orphan chunk");
+                    helper.assertTrue(level.getEntity(workerUuid) == reloaded,
+                            "reloaded worker must own its UUID before orphan recovery starts");
+                    reloadedHolder[0] = reloaded;
+                    helper.assertTrue(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                            "EntityJoinLevel must queue the marked worker without a test-only enqueue");
+
+                    // Cross only the queue's post-join eligibility sentinel; no
+                    // timeout helper is used anywhere in this regression.
+                    reloaded.tickCount++;
+                    WorkerRecoveryQueue.process(level);
+
+                    helper.assertFalse(level.hasChunkAt(delayedCrankPos),
+                            "deferred orphan recovery must not force-load the recorded crank chunk");
+                    helper.assertTrue(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                            "orphan recovery must remain queued while the crank chunk is unavailable");
+                    helper.assertTrue(WorkerAttachmentControl.isOwnedBy(
+                                    reloaded, delayedCrankPos, delayedCrankUuid),
+                            "deferred orphan recovery must preserve attachment ownership");
+                    helper.assertTrue(WorkerActivityControl.isOwnedBy(
+                                    reloaded, delayedCrankPos, delayedCrankUuid),
+                            "deferred orphan recovery must preserve AI-suppression ownership");
+                    helper.assertTrue(reloaded.isNoAi(),
+                            "deferred orphan recovery must keep CHP-owned NoAI active");
+
+                    // The fixture, not recovery, makes the old owner location
+                    // inspectable. Deliberately do not recreate the crank.
+                    level.getChunk(delayedCrankPos.getX() >> 4, delayedCrankPos.getZ() >> 4);
+                    helper.assertTrue(level.hasChunkAt(delayedCrankPos),
+                            "fixture must explicitly load the delayed orphan chunk");
+                    helper.assertTrue(level.getBlockEntity(delayedCrankPos) == null,
+                            "delayed owner must still be absent when the chunk becomes inspectable");
+                    helper.assertTrue(
+                            WorkerRecoveryQueue.recoveryAgeForTesting(reloaded, level.getGameTime())
+                                    < WorkerRecoveryQueue.RECOVERY_TIMEOUT_TICKS,
+                            "fixture must still be below the timeout boundary before immediate orphan recovery");
+
+                    WorkerRecoveryQueue.process(level);
+
+                    helper.assertFalse(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                            "inspectable missing owner must complete recovery on the next normal pass");
+                    helper.assertFalse(WorkerAttachmentControl.hasMarker(reloaded),
+                            "immediate orphan recovery must clear stale attachment ownership");
+                    helper.assertFalse(WorkerActivityControl.hasMarker(reloaded),
+                            "immediate orphan recovery must clear stale AI-suppression ownership");
+                    helper.assertFalse(reloaded.isNoAi(),
+                            "immediate orphan recovery must restore the original NoAI=false state");
+                })
+                .thenSucceed();
+    }
+
+    static void recoveryTimeoutRestoresOwnedNoAiWithoutLoadingOldCrank(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        BlockPos oldCrankPos = horse.blockPosition().offset(1024, 0, 1024);
+        UUID oldCrankUuid = UUID.randomUUID();
+
+        helper.assertFalse(level.hasChunkAt(oldCrankPos), "old crank chunk must begin unloaded");
+        boolean changedNoAi = WorkerActivityControl.acquire(horse, oldCrankPos, oldCrankUuid);
+        helper.assertTrue(changedNoAi && horse.isNoAi(),
+                "fixture must create CHP-owned NoAI false->true state");
+        WorkerRecoveryQueue.enqueue(horse, level);
+        int enqueuedTickCount = horse.tickCount;
+
+        helper.startSequence()
+                .thenExecute(() -> {
+                    helper.assertTrue(level.getEntity(horse.getUUID()) == horse,
+                            "queued worker must be visible in the level UUID index");
+                    // These tests exercise timeout semantics, not vanilla entity ticking.
+                    // Advance only the queue eligibility sentinel deterministically.
+                    horse.tickCount = enqueuedTickCount + 1;
+                    WorkerRecoveryQueue.expireForTesting(horse.getUUID());
+                    WorkerRecoveryQueue.process(level);
+
+                    helper.assertFalse(level.hasChunkAt(oldCrankPos),
+                            "bounded recovery must not force-load the old crank chunk");
+                    helper.assertFalse(WorkerActivityControl.hasMarker(horse),
+                            "timed-out recovery must clear the CHP activity marker");
+                    helper.assertFalse(horse.isNoAi(),
+                            "timed-out recovery must restore CHP-owned NoAI false->true state");
+                    helper.assertFalse(WorkerRecoveryQueue.isPendingForTesting(horse.getUUID()),
+                            "timed-out recovery must terminate instead of remaining pending forever");
+                })
+                .thenSucceed();
+    }
+
+    static void recoveryTimeoutAgeSurvivesWorkerReload(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        BlockPos oldCrankPos = horse.blockPosition().offset(1024, 0, 1024);
+        UUID oldCrankUuid = UUID.randomUUID();
+
+        helper.assertFalse(level.hasChunkAt(oldCrankPos), "old crank chunk must begin unloaded");
+        helper.assertTrue(WorkerActivityControl.acquire(horse, oldCrankPos, oldCrankUuid),
+                "fixture must create CHP-owned NoAI state");
+        WorkerRecoveryQueue.enqueue(horse, level);
+        WorkerRecoveryQueue.advanceRecoveryAgeForTesting(horse, 600L);
+
+        CompoundTag savedWorker = new CompoundTag();
+        horse.saveWithoutId(savedWorker);
+        UUID workerUuid = horse.getUUID();
+        horse.discard();
+
+        Horse[] reloadedHolder = new Horse[1];
+        int[] enqueuedTickCount = new int[1];
+
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(level.getEntity(workerUuid) == null,
+                        "discarded worker must leave the level UUID index before recovery reload"))
+                .thenExecute(() -> {
+                    Horse reloaded = EntityType.HORSE.create(level);
+                    helper.assertTrue(reloaded != null,
+                            "horse must be creatable for recovery reload regression");
+                    reloaded.load(savedWorker);
+                    helper.assertTrue(level.addFreshEntity(reloaded),
+                            "reloaded worker must register for recovery timeout regression");
+                    reloadedHolder[0] = reloaded;
+                    WorkerRecoveryQueue.enqueue(reloaded, level);
+                    enqueuedTickCount[0] = reloaded.tickCount;
+                    helper.assertTrue(
+                            WorkerRecoveryQueue.recoveryAgeForTesting(reloaded, level.getGameTime()) >= 600L,
+                            "recovery age must survive worker unload/reload instead of resetting to zero");
+                    WorkerRecoveryQueue.advanceRecoveryAgeForTesting(reloaded, 600L);
+                })
+                .thenExecute(() -> {
+                    Horse reloaded = reloadedHolder[0];
+                    helper.assertTrue(reloaded != null, "reloaded worker fixture must be initialized");
+                    helper.assertTrue(level.getEntity(workerUuid) == reloaded,
+                            "reloaded worker must be visible in the level UUID index");
+                    // Recovery age is the subject here; advance the queue's one-tick
+                    // eligibility sentinel directly instead of depending on Mob ticking.
+                    reloaded.tickCount = enqueuedTickCount[0] + 1;
+                    WorkerRecoveryQueue.process(level);
+                    helper.assertFalse(level.hasChunkAt(oldCrankPos),
+                            "reload-spanning timeout must not force-load the old crank chunk");
+                    helper.assertFalse(WorkerActivityControl.hasMarker(reloaded),
+                            "600 + reload + 600 ticks must expire the CHP activity marker");
+                    helper.assertFalse(reloaded.isNoAi(),
+                            "reload-spanning timeout must restore CHP-owned NoAI");
+                    helper.assertFalse(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                            "reload-spanning timeout must terminate recovery");
+                })
+                .thenSucceed();
+    }
+
+    static void staleLoadedAssignmentCanBeRepairedWithoutStealingForeignLeash(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(0, 1, 0);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+
+        crank.engine().setWorkerUuidForTesting(horse.getUUID());
+        level.setBlock(crank.getBlockPos(), crank.getBlockState().setValue(CrankProperties.HAS_WORKER, true), 3);
+
+        BlockPos foreignKnotPos = crank.getBlockPos().offset(4, 0, 0);
+        LeashFenceKnotEntity foreignKnot = LeashFenceKnotEntity.getOrCreateKnot(level, foreignKnotPos);
+        horse.setLeashedTo(foreignKnot, true);
+
+        boolean repaired = HorseCrankInteractions.repairStaleAssignmentBeforeAttach(
+                level, crank.getBlockPos(), level.getBlockState(crank.getBlockPos()));
+        helper.assertTrue(repaired,
+                "loaded worker re-leashed away from the crank must be treated as a stale assignment");
+        helper.assertFalse(level.getBlockState(crank.getBlockPos()).getValue(CrankProperties.HAS_WORKER),
+                "stale assignment repair must clear the ghost HAS_WORKER state immediately");
+        helper.assertTrue(horse.getLeashHolder() == foreignKnot && foreignKnot.isAlive(),
+                "stale crank cleanup must preserve the worker's new foreign leash");
+        helper.succeed();
+    }
+
+    static void newAttachmentSupersedesDurableDetachIntent(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(0, 1, 0);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        UUID workerUuid = horse.getUUID();
+        UUID crankUuid = crank.engine().crankInstanceUuid();
+
+        CHPApi.deferredDetaches().put(level, workerUuid,
+                new DeferredDetachStore.Entry(crank.getBlockPos(), crankUuid, false));
+        WorkerActivityControl.acquire(horse, crank.getBlockPos(), crankUuid);
+        WorkerRecoveryQueue.enqueue(horse, level);
+        WorkerAttachmentControl.markAttached(horse, crank.getBlockPos(), crankUuid);
+
+        helper.assertTrue(CHPApi.deferredDetaches().get(level, workerUuid) == null,
+                "successful new attachment must consume obsolete durable detach intent");
+        helper.assertFalse(WorkerRecoveryQueue.isPendingForTesting(workerUuid),
+                "successful new attachment must cancel obsolete queued recovery");
+        helper.assertTrue(WorkerAttachmentControl.hasMarker(horse)
+                        && crankUuid.equals(WorkerAttachmentControl.markerCrankUuid(horse)),
+                "successful new attachment must write fresh current ownership");
+        helper.succeed();
+    }
+
+    static void recoveredWorkerKeepsKnotUsedByAnotherLoadedMob(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(0, 1, 0);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+        ServerLevel level = helper.getLevel();
+        UUID crankUuid = crank.engine().crankInstanceUuid();
+
+        Horse recovering = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+        Horse other = helper.spawn(EntityType.HORSE, new BlockPos(3, 1, 2));
+        LeashFenceKnotEntity knot = LeashFenceKnotEntity.getOrCreateKnot(level, crank.getBlockPos());
+        recovering.setLeashedTo(knot, true);
+        other.setLeashedTo(knot, true);
+        WorkerAttachmentControl.markAttached(recovering, crank.getBlockPos(), crankUuid);
+        CHPApi.deferredDetaches().put(level, recovering.getUUID(),
+                new DeferredDetachStore.Entry(crank.getBlockPos(), crankUuid, false));
+
+        WorkerAttachmentControl.RecoveryResult result = WorkerAttachmentControl.recoverIfOrphaned(recovering, level);
+        helper.assertTrue(result == WorkerAttachmentControl.RecoveryResult.RECOVERED,
+                "matching durable detach must recover the stale worker immediately");
+        helper.assertFalse(recovering.isLeashed(),
+                "recovered worker must release its persisted crank leash");
+        helper.assertTrue(other.getLeashHolder() == knot,
+                "recovery must preserve another loaded mob using the same exact knot");
+        helper.assertTrue(knot.isAlive(),
+                "shared knot must stay alive while another loaded mob still uses it");
+
+        other.dropLeash(true, false);
+        knot.discard();
+        helper.succeed();
+    }
+
+    static void foreignCrankCleanupDoesNotConsumeDurableDetachIntent(GameTestHelper helper) {
+        BlockPos localCrankA = new BlockPos(0, 1, 0);
+        BlockPos localCrankB = new BlockPos(4, 1, 0);
+        helper.setBlock(localCrankA, BlockRegister.HORSE_CRANK.get());
+        helper.setBlock(localCrankB, BlockRegister.HORSE_CRANK.get());
+        AbstractHorseCrankBlockEntity crankA = requireCrank(helper, localCrankA);
+        AbstractHorseCrankBlockEntity crankB = requireCrank(helper, localCrankB);
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+
+        DeferredDetachStore.Entry ownedByA = new DeferredDetachStore.Entry(
+                crankA.getBlockPos(), crankA.engine().crankInstanceUuid(), false);
+        CHPApi.deferredDetaches().put(level, horse.getUUID(), ownedByA);
+
+        CHPUtils.cleanUpLeash(level, crankB.getBlockPos(), horse.getUUID(), true);
+
+        DeferredDetachStore.Entry remaining = CHPApi.deferredDetaches().get(level, horse.getUUID());
+        helper.assertTrue(remaining != null
+                        && remaining.matches(crankA.getBlockPos(), crankA.engine().crankInstanceUuid())
+                        && !remaining.dropLead(),
+                "cleanup from crank B must not erase crank A's durable detach ownership");
+
+        CHPApi.deferredDetaches().remove(level, horse.getUUID());
+        helper.succeed();
+    }
+
+    static void staleCrankDetachPreservesNewCrankActivityOwnership(GameTestHelper helper) {
+        BlockPos localCrankA = new BlockPos(0, 1, 0);
+        BlockPos localCrankB = new BlockPos(4, 1, 0);
+        helper.setBlock(localCrankA, BlockRegister.HORSE_CRANK.get());
+        helper.setBlock(localCrankB, BlockRegister.HORSE_CRANK.get());
+        HorseCrankEngine engineA = requireCrank(helper, localCrankA).engine();
+        HorseCrankEngine engineB = requireCrank(helper, localCrankB).engine();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(2, 1, 2));
+
+        engineA.setWorkerUuidForTesting(horse.getUUID());
+        engineA.setCachedWorkerMobForTesting(horse);
+        engineA.controlWorkerAiForTesting(horse);
+        helper.assertTrue(engineA.crankInstanceUuid().equals(WorkerActivityControl.markerCrankUuid(horse)),
+                "fixture crank A must initially own the activity marker");
+        helper.assertTrue(horse.isNoAi(), "fixture crank A must suppress worker AI");
+
+        WorkerActivityControl.releaseFromMarker(horse);
+        engineB.setWorkerUuidForTesting(horse.getUUID());
+        engineB.setCachedWorkerMobForTesting(horse);
+        engineB.controlWorkerAiForTesting(horse);
+        UUID newOwner = engineB.crankInstanceUuid();
+        helper.assertTrue(newOwner.equals(WorkerActivityControl.markerCrankUuid(horse)),
+                "fixture crank B must replace crank A as current activity owner");
+        helper.assertTrue(horse.isNoAi(), "new crank must own the active NoAI transition");
+
+        engineA.detachWorker(false);
+
+        helper.assertTrue(newOwner.equals(WorkerActivityControl.markerCrankUuid(horse)),
+                "stale crank A cleanup must not clear crank B's newer activity marker");
+        helper.assertTrue(horse.isNoAi(),
+                "stale crank A cleanup must not restore NoAI while crank B still owns the transition");
+        helper.assertFalse(engineA.ownsWorkerActivityMarkerForTesting(),
+                "stale crank A must relinquish only its local marker bookkeeping");
+        helper.assertTrue(engineB.ownsWorkerActivityMarkerForTesting(),
+                "current crank B must retain its local ownership bookkeeping");
+
+        engineB.detachWorker(false);
+        helper.assertFalse(WorkerActivityControl.hasMarker(horse),
+                "current crank B cleanup must still release its own marker normally");
+        helper.assertFalse(horse.isNoAi(),
+                "current crank B cleanup must restore the worker's original NoAI=false state");
+        helper.succeed();
+    }
+
+    static void attachmentSurvivesStaleBlockEntityWorkerState(GameTestHelper helper) {
+        BlockPos localCrankPos = new BlockPos(4, 4, 4);
+        helper.setBlock(localCrankPos, BlockRegister.HORSE_CRANK.get());
+
+        // Keep the focused stale-state regression physically deterministic too:
+        // the path exists before the horse spawns, every tile is supported, and
+        // the whole fixture stays inside the declared GameTest structure.
+        for (BlockPos offset : HorseCrankEngine.generateOffsetsForRadius(HorseCrankEngine.DEFAULT_RADIUS)) {
+            BlockPos localPathPos = localCrankPos.offset(offset);
+            helper.setBlock(localPathPos.below(), Blocks.BEDROCK);
+            helper.setBlock(localPathPos, Blocks.COBBLESTONE);
+        }
+
+        ServerLevel level = helper.getLevel();
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(7, 4, 4));
+
+        helper.runAfterDelay(5, () -> {
+            AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
+            HorseCrankEngine engine = crank.engine();
+
+            LeashFenceKnotEntity knot =
+                    LeashFenceKnotEntity.getOrCreateKnot(level, crank.getBlockPos());
+            horse.setLeashedTo(knot, false);
+            engine.attachWorker(horse, WorkerResolver.resolve(horse));
+
+            var worldState = level.getBlockState(crank.getBlockPos());
+            helper.assertTrue(worldState.getValue(CrankProperties.HAS_WORKER),
+                    "attach must set authoritative world HAS_WORKER=true");
+            helper.assertTrue(engine.isAssignedWorker(horse.getUUID()),
+                    "attach must persist the worker UUID before the next tick");
+            helper.assertTrue(WorkerAttachmentControl.isOwnedBy(
+                            horse, crank.getBlockPos(), engine.crankInstanceUuid()),
+                    "attach must persist exact crank ownership on the worker");
+
+            helper.runAfterDelay(3, () -> {
+                helper.assertTrue(engine.isAssignedWorker(horse.getUUID()),
+                        "next ticks must not erase the worker UUID from a valid attachment");
+                helper.assertTrue(engine.isWorkerResolved(),
+                        "valid attached worker must remain resolved after block-state reconciliation");
+                helper.assertTrue(engine.isWorkerEligible(),
+                        "valid horse must remain eligible after reconciliation");
+                helper.assertTrue(engine.hasValidWorkingBlocks,
+                        "supported cobblestone fixture must provide a valid worker path");
+                helper.assertTrue(engine.isWorking(),
+                        "crank must continue working after attachment reconciliation");
+                helper.assertTrue(Math.abs(engine.generatedSpeed()) > 0.0F,
+                        "working crank must continue contributing rotation");
+                helper.assertTrue(horse.getLeashHolder() == knot && knot.isAlive(),
+                        "the original live crank leash must remain intact");
+
+                engine.detachWorker(false);
+                helper.succeed();
+            });
+        });
+    }
+
+    static void sharedOverstressedNetworkRecoversAfterFastCrankBranchLoss(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        int[] crankZ = {4, 9, 14, 19};
+
+        BlockPos[] crankPositions = new BlockPos[4];
+        BlockPos[] branchShaftPositions = new BlockPos[4];
+        AbstractHorseCrankBlockEntity[] cranks = new AbstractHorseCrankBlockEntity[4];
+        FixtureWorker[] workers = new FixtureWorker[4];
+
+        var shaftX = AllBlocks.SHAFT.getDefaultState()
+                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.X);
+        var shaftY = AllBlocks.SHAFT.getDefaultState()
+                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Y);
+        var shaftZ = AllBlocks.SHAFT.getDefaultState()
+                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Z);
+        // AXIS=Z leaves X/Y shaft faces open: vertical crank input -> east bus.
+        var branchGearbox = AllBlocks.GEARBOX.getDefaultState()
+                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Z);
+        // AXIS=Y leaves X/Z faces open: shared north/south bus with east stress-bank branch.
+        var busGearbox = AllBlocks.GEARBOX.getDefaultState()
+                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Y);
+        var pressX = AllBlocks.MECHANICAL_PRESS.getDefaultState()
+                .setValue(HorizontalKineticBlock.HORIZONTAL_FACING, Direction.EAST);
+
+        // Four identical branches all enter the west side of the shared bus, so
+        // gearbox sign conventions are the same for every crank.
+        for (int i = 0; i < crankZ.length; i++) {
+            int z = crankZ[i];
+            BlockPos crankPos = origin.offset(4, 4, z);
+            BlockPos branchShaft = origin.offset(4, 3, z);
+            crankPositions[i] = crankPos;
+            branchShaftPositions[i] = branchShaft;
+
+            level.setBlock(crankPos, BlockRegister.HORSE_CRANK.get().defaultBlockState(), 3);
+            level.setBlock(branchShaft, shaftY, 3);
+            level.setBlock(origin.offset(4, 2, z), shaftY, 3);
+            level.setBlock(origin.offset(4, 1, z), branchGearbox, 3);
+            level.setBlock(origin.offset(5, 1, z), shaftX, 3);
+            level.setBlock(origin.offset(6, 1, z), shaftX, 3);
+            level.setBlock(origin.offset(7, 1, z), busGearbox, 3);
+        }
+
+        // Continuous Z-axis bus between the four branch gearboxes.
+        for (int z = crankZ[0] + 1; z < crankZ[crankZ.length - 1]; z++) {
+            boolean branchJunction = false;
+            for (int junctionZ : crankZ) {
+                if (z == junctionZ) {
+                    branchJunction = true;
+                    break;
+                }
+            }
+            if (!branchJunction) {
+                level.setBlock(origin.offset(7, 1, z), shaftZ, 3);
+            }
+        }
+
+        // Six rows x six presses = 36 real Create stress consumers. The rows
+        // snake through Y-axis gearboxes so every press is in the same graph.
+        level.setBlock(origin.offset(8, 1, crankZ[1]), shaftX, 3);
+        for (int row = 0; row < 6; row++) {
+            int z = crankZ[1] + row;
+            for (int x = 9; x <= 14; x++) {
+                level.setBlock(origin.offset(x, 1, z), pressX, 3);
+            }
+            if (row < 5) {
+                int turnX = (row & 1) == 0 ? 15 : 8;
+                level.setBlock(origin.offset(turnX, 1, z), busGearbox, 3);
+                level.setBlock(origin.offset(turnX, 1, z + 1), busGearbox, 3);
+            }
+        }
+
+        // Give every worker a complete supported path orbit while keeping the
+        // kinetic graph one level lower and clear of the walking ring.
+        for (BlockPos crankPos : crankPositions) {
+            for (BlockPos offset : HorseCrankEngine.generateOffsetsForRadius(HorseCrankEngine.DEFAULT_RADIUS)) {
+                BlockPos pathPos = crankPos.offset(offset);
+                level.setBlock(pathPos.below(), Blocks.BEDROCK.defaultBlockState(), 3);
+                level.setBlock(pathPos, Blocks.COBBLESTONE.defaultBlockState(), 3);
+            }
+        }
+
+        helper.runAfterDelay(8, () -> {
+            for (int i = 0; i < cranks.length; i++) {
+                BlockEntity be = level.getBlockEntity(crankPositions[i]);
+                helper.assertTrue(be instanceof AbstractHorseCrankBlockEntity,
+                        "fixture crank " + i + " must have a horse-crank block entity");
+                cranks[i] = (AbstractHorseCrankBlockEntity) be;
+
+                PathEvaluator.Result fixturePath = PathEvaluator.evaluate(
+                        level,
+                        crankPositions[i],
+                        HorseCrankEngine.generateOffsetsForRadius(HorseCrankEngine.DEFAULT_RADIUS));
+                helper.assertTrue(fixturePath.isValid(),
+                        "fixture path " + i + " must remain valid before worker attachment; "
+                                + describePathFixture(level, crankPositions[i], HorseCrankEngine.DEFAULT_RADIUS));
+            }
+
+            // Bring the normal sources online one at a time. The first source
+            // establishes the shared network's local rotation signs; each later
+            // crank then inherits its already-moving local theoretical speed in
+            // attachWorker(), exactly as separately attached gameplay cranks do.
+            // Starting all three in the same tick would make every fresh engine
+            // choose +1 before the gearbox graph has a direction and can create
+            // an artificial source conflict unrelated to branch-loss recovery.
+            workers[1] = attachFixtureHorse(helper, level, cranks[1], 0.225D);
+
+            helper.runAfterDelay(8, () -> {
+                workers[2] = attachFixtureHorse(helper, level, cranks[2], 0.225D);
+
+                helper.runAfterDelay(8, () -> {
+                    workers[3] = attachFixtureHorse(helper, level, cranks[3], 0.225D);
+
+                    helper.runAfterDelay(12, () -> {
+                KineticBlockEntity stressProbe =
+                        requireKinetic(helper, level, origin.offset(9, 1, crankZ[1]), "stress-bank press");
+                helper.assertFalse(stressProbe.isOverStressed(),
+                        "three normal cranks must start with a sustainable shared network");
+
+                var initialNetwork = stressProbe.getOrCreateNetwork();
+                StringBuilder initialDiag = new StringBuilder()
+                        .append("probe{speed=").append(stressProbe.getSpeed())
+                        .append(", theoretical=").append(stressProbe.getTheoreticalSpeed())
+                        .append(", network=").append(stressProbe.network).append('}');
+                for (int i = 1; i < cranks.length; i++) {
+                    HorseCrankEngine engine = cranks[i].engine();
+                    initialDiag.append(" crank").append(i).append("{working=").append(engine.isWorking())
+                            .append(", resolved=").append(engine.isWorkerResolved())
+                            .append(", eligible=").append(engine.isWorkerEligible())
+                            .append(", path=").append(engine.hasValidWorkingBlocks)
+                            .append(", invalidPath=").append(engine.getInvalidBlockCount())
+                            .append(", tiles=").append(describePathFixture(
+                                    level, cranks[i].getBlockPos(), engine.getWorkerRadius()))
+                            .append(", assigned=").append(workers[i] != null && engine.isAssignedWorker(workers[i].horse().getUUID()))
+                            .append(", generated=").append(engine.generatedSpeed())
+                            .append(", speed=").append(cranks[i].getSpeed())
+                            .append(", theoretical=").append(cranks[i].getTheoreticalSpeed())
+                            .append(", network=").append(cranks[i].network).append('}');
+                }
+                helper.assertTrue(initialNetwork != null,
+                        "stress-bank probe must join the shared Create network; " + initialDiag);
+                float initialStress = initialNetwork.calculateStress();
+                float initialCapacity = initialNetwork.calculateCapacity();
+                helper.assertTrue(Math.abs(stressProbe.getSpeed()) > 0.0F,
+                        "sustainable shared network must have real non-zero rotation; " + initialDiag
+                                + " stress=" + initialStress + " capacity=" + initialCapacity);
+
+                helper.assertTrue(initialStress > 0.0F && initialStress < initialCapacity,
+                        "fixture must begin below capacity, got stress=" + initialStress
+                                + " capacity=" + initialCapacity);
+
+                for (int i = 1; i < cranks.length; i++) {
+                    HorseCrankEngine engine = cranks[i].engine();
+                    helper.assertTrue(engine.isWorking() && engine.isAssignedWorker(workers[i].horse().getUUID()),
+                            "normal crank " + i + " must be actively generating before fast source joins");
+                    helper.assertTrue(cranks[i].network != null && cranks[i].network.equals(stressProbe.network),
+                            "normal crank " + i + " must belong to the shared Create network");
+                }
+
+                // The fourth source is materially faster because the horse is
+                // pinned at 2.5x the profile speed reference (the default max clamp).
+                workers[0] = attachFixtureHorse(helper, level, cranks[0], 0.5625D);
+
+                helper.runAfterDelay(12, () -> {
+                    KineticBlockEntity overloadedProbe =
+                            requireKinetic(helper, level, origin.offset(9, 1, crankZ[1]), "overloaded stress-bank press");
+                    HorseCrankEngine fastEngine = cranks[0].engine();
+                    helper.assertTrue(fastEngine.isWorking() && fastEngine.isAssignedWorker(workers[0].horse().getUUID()),
+                            "fast crank must remain actively attached while driving the overload transition");
+                    helper.assertTrue(Math.abs(fastEngine.generatedSpeed())
+                                    > Math.abs(cranks[1].engine().generatedSpeed()) * 1.5F,
+                            "fixture fast horse must materially outrun the normal horses");
+
+                    var overloadedNetwork = overloadedProbe.getOrCreateNetwork();
+                    float overloadedStress = overloadedNetwork.calculateStress();
+                    float overloadedCapacity = overloadedNetwork.calculateCapacity();
+                    helper.assertTrue(overloadedStress > overloadedCapacity,
+                            "fast source must genuinely overstress the shared Create network, got stress="
+                                    + overloadedStress + " capacity=" + overloadedCapacity);
+                    helper.assertTrue(overloadedProbe.isOverStressed(),
+                            "Create must mark the shared graph overstressed before branch loss");
+                    helper.assertTrue(Math.abs(overloadedProbe.getTheoreticalSpeed()) > 0.0F
+                                    && Math.abs(overloadedProbe.getSpeed()) == 0.0F,
+                            "overstressed graph must retain theoretical rotation while actual rotation is stopped");
+
+                    for (int i = 0; i < cranks.length; i++) {
+                        helper.assertTrue(cranks[i].network != null && cranks[i].network.equals(overloadedProbe.network),
+                                "all four crank sources must be members of one shared network before branch loss");
+                    }
+
+                    // Reproduce the field event: the crank remains present with
+                    // its horse attached; only its connecting shaft branch is lost.
+                    level.destroyBlock(branchShaftPositions[0], false);
+                    helper.assertTrue(level.getBlockState(branchShaftPositions[0]).isAir(),
+                            "fast crank branch shaft must actually be severed");
+
+                    helper.runAfterDelay(20, () -> {
+                        KineticBlockEntity recoveredProbe =
+                                requireKinetic(helper, level, origin.offset(9, 1, crankZ[1]), "recovered stress-bank press");
+                        var recoveredNetwork = recoveredProbe.getOrCreateNetwork();
+                        float recoveredStress = recoveredNetwork.calculateStress();
+                        float recoveredCapacity = recoveredNetwork.calculateCapacity();
+
+                        helper.assertFalse(recoveredProbe.isOverStressed(),
+                                "surviving three-source network must recover from the overloaded state");
+                        helper.assertTrue(recoveredStress > 0.0F && recoveredStress < recoveredCapacity,
+                                "surviving network must be genuinely sustainable after rebuild, got stress="
+                                        + recoveredStress + " capacity=" + recoveredCapacity);
+                        helper.assertTrue(Math.abs(recoveredProbe.getSpeed()) > 0.0F,
+                                "surviving kinetic network must resume actual non-zero rotation");
+
+                        // The severed crank still physically exists with its horse
+                        // attached; only its shaft branch left the shared graph.
+                        // Prove Create did not retain stale membership/capacity while
+                        // CHP independently preserves the worker lifecycle state.
+                        HorseCrankEngine severedEngine = cranks[0].engine();
+                        FixtureWorker severedWorker = workers[0];
+                        helper.assertTrue(cranks[0].network == null
+                                        || !cranks[0].network.equals(recoveredProbe.network),
+                                "severed crank must not remain in the recovered shared network");
+                        helper.assertTrue(severedEngine.isAssignedWorker(severedWorker.horse().getUUID()),
+                                "severed crank must retain its worker UUID when only its shaft is broken");
+                        helper.assertTrue(severedEngine.isWorkerResolved() && severedEngine.isWorkerEligible(),
+                                "severed crank worker must remain resolved and eligible while disconnected");
+                        helper.assertTrue(WorkerAttachmentControl.isOwnedBy(
+                                        severedWorker.horse(), cranks[0].getBlockPos(),
+                                        severedEngine.crankInstanceUuid()),
+                                "severed crank must retain exact durable worker ownership");
+                        helper.assertTrue(severedWorker.horse().getLeashHolder() == severedWorker.knot()
+                                        && severedWorker.knot().isAlive(),
+                                "severed crank must retain its live crank leash");
+
+                        for (int i = 1; i < cranks.length; i++) {
+                            HorseCrankEngine engine = cranks[i].engine();
+                            FixtureWorker worker = workers[i];
+                            helper.assertTrue(engine.isAssignedWorker(worker.horse().getUUID()),
+                                    "surviving crank " + i + " must retain its worker UUID");
+                            helper.assertTrue(engine.isWorkerResolved() && engine.isWorkerEligible(),
+                                    "surviving crank " + i + " must keep its worker resolved and eligible");
+                            helper.assertTrue(WorkerAttachmentControl.isOwnedBy(
+                                            worker.horse(), cranks[i].getBlockPos(), engine.crankInstanceUuid()),
+                                    "surviving crank " + i + " must retain exact durable ownership");
+                            helper.assertTrue(worker.horse().getLeashHolder() == worker.knot() && worker.knot().isAlive(),
+                                    "surviving crank " + i + " must retain its live crank leash");
+                            helper.assertTrue(engine.isWorking() && Math.abs(engine.generatedSpeed()) > 0.0F,
+                                    "surviving crank " + i + " must continue generating after network rebuild");
+                            helper.assertTrue(cranks[i].network != null && cranks[i].network.equals(recoveredProbe.network),
+                                    "surviving crank " + i + " must rejoin the recovered shared network");
+                            helper.assertTrue(Math.abs(cranks[i].getSpeed()) > 0.0F,
+                                    "surviving crank " + i + " must have actual, not merely requested, rotation");
+                        }
+
+                        for (int i = 0; i < cranks.length; i++) {
+                            if (workers[i] != null) {
+                                cranks[i].engine().detachWorker(false);
+                            }
+                        }
+                        helper.succeed();
+                    });
+                });
+                    });
+                });
+            });
+        });
+    }
+
+    static void tfcHorseAndTerrainHaveBuiltinCompatibility(GameTestHelper helper) {
+        EntityType<?> tfcHorse = BuiltInRegistries.ENTITY_TYPE.get(CHPApi.id("tfc", "horse"));
+        helper.assertTrue(tfcHorse != null && WorkerResolver.getBaseStats(tfcHorse).isPresent(),
+                "TFC horse must resolve through the built-in optional worker profile");
+
+        Block tfcGround = BuiltInRegistries.BLOCK.stream()
+                .filter(block -> BuiltInRegistries.BLOCK.getKey(block).toString().startsWith("tfc:grass/"))
+                .findFirst()
+                .orElse(null);
+        helper.assertTrue(tfcGround != null, "TFC dev runtime must expose generated grass blocks");
+        helper.assertTrue(PathEvaluator.getPathStats(tfcGround).isPresent(),
+                "TFC grass must be valid crank footing without manual server config");
+        helper.succeed();
+    }
+
+    static String describePathFixture(ServerLevel level, BlockPos crankPos, float radius) {
+        int loaded = 0;
+        int unloaded = 0;
+        int valid = 0;
+        int invalid = 0;
+        String firstInvalid = "none";
+        for (BlockPos offset : HorseCrankEngine.generateOffsetsForRadius(radius)) {
+            BlockPos pos = crankPos.offset(offset);
+            if (!level.hasChunkAt(pos)) {
+                unloaded++;
+                if ("none".equals(firstInvalid)) {
+                    firstInvalid = offset + "=unloaded";
+                }
+                continue;
+            }
+            loaded++;
+            var state = level.getBlockState(pos);
+            if (PathEvaluator.getPathStats(state.getBlock()).isPresent()) {
+                valid++;
+            } else {
+                invalid++;
+                if ("none".equals(firstInvalid)) {
+                    firstInvalid = offset + "=" + BuiltInRegistries.BLOCK.getKey(state.getBlock());
+                }
+            }
+        }
+        return "loaded=" + loaded + ",unloaded=" + unloaded
+                + ",valid=" + valid + ",invalid=" + invalid
+                + ",firstInvalid=" + firstInvalid;
+    }
+
+    static FixtureWorker attachFixtureHorse(
+            GameTestHelper helper,
+            ServerLevel level,
+            AbstractHorseCrankBlockEntity crank,
+            double movementSpeed
+    ) {
+        Horse horse = EntityType.HORSE.create(level);
+        helper.assertTrue(horse != null, "fixture horse must be creatable");
+
+        var speedAttribute = horse.getAttribute(Attributes.MOVEMENT_SPEED);
+        var healthAttribute = horse.getAttribute(Attributes.MAX_HEALTH);
+        helper.assertTrue(speedAttribute != null && healthAttribute != null,
+                "fixture horse must expose movement-speed and max-health attributes");
+        speedAttribute.setBaseValue(movementSpeed);
+        healthAttribute.setBaseValue(22.0D);
+        horse.setHealth(horse.getMaxHealth());
+
+        BlockPos crankPos = crank.getBlockPos();
+        // Spawn on the actual gravel orbit, not inside the unsupported center.
+        // The configured horse radius is 2.5 blocks, so centerX + radius lands
+        // on the x+3 path tile generated by generateOffsetsForRadius().
+        horse.moveTo(crankPos.getX() + 3.0D, crankPos.getY(), crankPos.getZ() + 0.5D, 0.0F, 0.0F);
+        helper.assertTrue(level.addFreshEntity(horse),
+                "fixture horse must register in the server level");
+
+        LeashFenceKnotEntity knot = LeashFenceKnotEntity.getOrCreateKnot(level, crankPos);
+        horse.setLeashedTo(knot, false);
+        var resolved = WorkerResolver.resolve(horse);
+        helper.assertTrue(resolved.isValid(), "fixture horse must resolve as a valid worker");
+        crank.engine().attachWorker(horse, resolved);
+        return new FixtureWorker(horse, knot);
+    }
+
+    static KineticBlockEntity requireKinetic(
+            GameTestHelper helper,
+            ServerLevel level,
+            BlockPos worldPos,
+            String description
+    ) {
+        BlockEntity be = level.getBlockEntity(worldPos);
+        helper.assertTrue(be instanceof KineticBlockEntity,
+                description + " must have a Create kinetic block entity at " + worldPos);
+        return (KineticBlockEntity) be;
+    }
+
+    static AbstractHorseCrankBlockEntity requireCrank(GameTestHelper helper, BlockPos localPos) {
+        BlockEntity be = helper.getBlockEntity(localPos);
+        helper.assertTrue(be instanceof AbstractHorseCrankBlockEntity,
+                "expected a horse crank block entity at " + localPos);
+        return (AbstractHorseCrankBlockEntity) be;
+    }
+
+    record FixtureWorker(Horse horse, LeashFenceKnotEntity knot) {}
+}

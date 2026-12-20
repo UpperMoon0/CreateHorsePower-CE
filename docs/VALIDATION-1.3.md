@@ -1,0 +1,23 @@
+# Horse Gin beta validation
+
+## Scope
+
+Based on PR #35 at `ddd928902a80cf87640c13699f1e25128ce0ca23`, including the merged mixed-path and onboarding work from PR #34. Tests exercised the development environments on Forge 1.20.1 and NeoForge 1.21.1. The release jars were also inspected independently.
+
+| Case | Evidence | Remaining uncertainty |
+| --- | --- | --- |
+| Empty crank inspection | The Discord log stops after the no-worker line. The old format string applied integer conversion to a float. InspectTest covers empty and fractional values. | No original pack or physical player command run. |
+| [Stationary horse or cow, #33](https://github.com/UpperMoon0/CreateHorsePower-CE/issues/33) | CrankLeashScenario exercises a cow on a dirt path stepping up onto full blocks, checks a second worker is rejected, and checks rotational power. Horse movement cases exercise full laps, initial overlap and collision recovery. | Original pack interactions and saved coverage settings are unknown. |
+| Leads detaching | Crank-specific knot survival with the fence tag missing, a vanilla unsupported control, shaft power and explicit cleanup after 100 ticks. Yoke tested beside vanilla leads. | The reporter also saw lead failures away from the crank. The responsible external mod has not been established. |
+| Gin | Fourth and fifth attachment, independent owner identity, NBT round trip, yoke state, partial stress reduction, remaining workers continuing, removal cleanup. | In-memory NBT round trip. A fresh-JVM gin restart with partial chunk loading remains untested. |
+| Pack settings | Unit cases cover defaults, crank hard limit, weight/rank math, missing traits, clamp behavior and invalid limits. | A custom pack running a full shift and feeding cycle still needs playtesting. |
+| Optional integrations | Framework API compilation, packaged plugin and Ponder classes, shared probes for KubeJS. | Dragn, Replete, Icy and Oxhauler were not tested in a live optional-mod matrix for this build. |
+| Client | Packaged geometry, angle limits, item texture references, recipes, attachment profiles, loot and registration classes checked by scripts/verify_compat_jar.py. | Render alignment, localization, Ponder playback, display formatting and Jade need in-client review. |
+
+## Regression suite
+
+51 matching scenario and helper methods moved from duplicated platform bodies into HorsePowerGameScenarios and HorsePowerLifecycleGameScenarios. The air-gap scenario and its floor check were also consolidated into shared code after a split-loader run exposed a disappearing gap on Forge. Its isolated structure now houses the full walking ring. Both loader-specific GameTest registrations remain. The obstructed-worker case uses an isolated full-sized structure, a controlled movement envelope and the original collision, retry and recovery assertions. Its first tick also checks preservation of the attached worker profile. Similar tests with different game APIs or recovery sequences remain separate.
+
+Run `gradlew.bat --no-parallel verify` for the shared checks, builds, unit and game suites. See [event smoke tests](examples/README.md) for the optional runtime. Run `python scripts/verify_compat_jar.py --forge <forge-jar> --neoforge <neoforge-jar>` to check packaged resources. Use a disposable world for client tests. This is a local development build.
+
+The final local verify run with KubeJS enabled passed 81 unit tests and 101 required GameTests on Forge, plus 87 unit tests and 105 required GameTests on NeoForge. Both loaders logged all ten distinct probe events.

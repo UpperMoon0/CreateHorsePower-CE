@@ -16,6 +16,7 @@ import java.util.WeakHashMap;
  * Bionics classes: CE must load and work unchanged without Bionics installed.
  */
 public final class CreateBionicsCompat {
+    public static final String REPLETE_ID = "createbionics:replete";
     public static final String OXHAULER_ID = "createbionics:oxhauler";
 
     private CreateBionicsCompat() {}
@@ -28,10 +29,10 @@ public final class CreateBionicsCompat {
      * Bionics robots are machines assembled and fueled by the player, not
      * livestock with a taming mechanic. Forge implements isTamed() as true,
      * while NeoForge inherits a false TamableAnimal flag with no tame path.
-     * Restrict this policy exception to the verified Oxhauler registry ID.
+     * Restrict this policy exception to the two verified robot registry IDs.
      */
     public static boolean bypassesAnimalTaming(String entityId) {
-        return isOxhauler(entityId);
+        return isOxhauler(entityId) || REPLETE_ID.equals(entityId);
     }
 
     /** Keep existing tame requirements for livestock, regardless of loader. */
@@ -46,7 +47,7 @@ public final class CreateBionicsCompat {
      * and robot interactions to their owning mods.
      */
     public static boolean shouldRedirectPartLead(String parentEntityId, boolean isPart, boolean holdsLead) {
-        return isPart && holdsLead && isOxhauler(parentEntityId);
+        return isPart && holdsLead && bypassesAnimalTaming(parentEntityId);
     }
 
     private static boolean isOxhauler(Mob mob) {
@@ -129,7 +130,24 @@ public final class CreateBionicsCompat {
      * A robot without fuel or full assembly cannot generate power, and a ridden
      * Oxhauler cannot be controlled by the crank simultaneously.
      */
+    static boolean repleteReady(int assembly, int fuel, boolean sitting) {
+        return assembly == 12 && (fuel > 0 || fuel == -1) && !sitting;
+    }
+
+    // RepleteEntity.tick owns its own fuel drain. Do not apply Oxhauler's extra work charge.
     public static boolean canWork(Mob mob) {
+        if (REPLETE_ID.equals(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString())) {
+            if (mob.isVehicle() || mob.isPassenger() || mob.isInWater()) return false;
+            Api api = API.get(mob.getClass());
+            if (!api.available()) return false;
+            try {
+                return repleteReady(((Number) api.assembly().invoke(mob)).intValue(),
+                        ((Number) api.fuel().invoke(mob)).intValue(),
+                        (boolean) mob.getClass().getMethod("isSitting").invoke(mob));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+                return false;
+            }
+        }
         return !isOxhauler(mob) || canUseFuel(mob, mob.isVehicle() || mob.isPassenger(), mob.isInWater());
     }
 

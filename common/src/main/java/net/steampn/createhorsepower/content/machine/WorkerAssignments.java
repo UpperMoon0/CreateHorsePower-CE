@@ -11,9 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Bounded, loader-neutral assignment persistence. The current AnimalPowerEngine
- * intentionally supports one active worker; this container is migration groundwork
- * for a future lifecycle that defines real multi-worker motion/output semantics.
+ * Bounded assignment persistence. Each gin sweep and the crank have isolated lists.
  */
 public final class WorkerAssignments {
     public record Entry(UUID workerUuid, @Nullable BlockPos lastKnownPos) {}
@@ -50,7 +48,12 @@ public final class WorkerAssignments {
         for (Entry entry : entries) {
             CompoundTag tag = new CompoundTag();
             tag.putUUID("UUID", entry.workerUuid());
-            if (entry.lastKnownPos() != null) tag.putLong("Pos", entry.lastKnownPos().asLong());
+            if (entry.lastKnownPos() != null) {
+                tag.putLong("Pos", entry.lastKnownPos().asLong());
+                tag.putInt("X", entry.lastKnownPos().getX());
+                tag.putInt("Y", entry.lastKnownPos().getY());
+                tag.putInt("Z", entry.lastKnownPos().getZ());
+            }
             list.add(tag);
         }
         parent.put("AnimalPowerWorkers", list);
@@ -63,7 +66,12 @@ public final class WorkerAssignments {
         for (int i = 0; i < list.size() && entries.size() < maxWorkers; i++) {
             CompoundTag tag = list.getCompound(i);
             if (!tag.hasUUID("UUID")) continue;
-            entries.add(new Entry(tag.getUUID("UUID"), tag.contains("Pos") ? BlockPos.of(tag.getLong("Pos")) : null));
+            if (!contains(tag.getUUID("UUID"))) {
+                BlockPos pos = tag.contains("X") && tag.contains("Y") && tag.contains("Z")
+                        ? new BlockPos(tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"))
+                        : tag.contains("Pos") ? BlockPos.of(tag.getLong("Pos")) : null;
+                assign(tag.getUUID("UUID"), pos);
+            }
         }
         return true;
     }

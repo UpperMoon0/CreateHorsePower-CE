@@ -14,6 +14,6 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
 
     @Override
     protected SuperByteBuffer getRotatedModel(HorseCrankTileEntity be, BlockState state) {
-        return CachedBuffers.partial(CHPBlockPartials.HORSE_CRANK_COG, state);
+        return CachedBuffers.partial(be.isGin() ? CHPBlockPartials.GIN : CHPBlockPartials.HORSE_CRANK_COG, state);
     }
 }

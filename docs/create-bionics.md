@@ -4,7 +4,7 @@ Create Horse Power CE recognizes the **Oxhauler** robotic draft worker on suppor
 
 ## Integration boundary
 
-Only the registry ID `createbionics:oxhauler` selects this integration. Other Bionics robots are not automatically draft workers. CHP reads the public robot `getFuel()`, `setFuel(int)`, and `getAssembly()` methods through an optional, cached adapter. The two loader implementations have different fuel APIs: Forge exposes a creative Blaze Cake flag, while NeoForge exposes `isFueled()` and its own infinite-fuel sentinel. CHP recognizes each supported API variant separately and rejects unknown/ineffective fuel-setter behavior rather than granting free kinetic power.
+The registry ID `createbionics:oxhauler` selects the Oxhauler adapter. Other Bionics robots are not automatically draft workers. CHP reads the public robot `getFuel()`, `setFuel(int)`, and `getAssembly()` methods through an optional, cached adapter. The two loader implementations have different fuel APIs: Forge exposes a creative Blaze Cake flag, while NeoForge exposes `isFueled()` and its own infinite-fuel sentinel. CHP recognizes each supported API variant separately and rejects unknown/ineffective fuel-setter behavior rather than granting free kinetic power.
 
 The Forge upstream Oxhauler currently invokes Create's **client-only ambient soundscape API** from its dedicated-server tick, which can read an unloaded client config and crash the server. CE's optional Bionics-only mixin guards that soundscape helper on the logical server while preserving the real entity's tick, movement, fuel behavior and client-side audio. The NeoForge implementation already guards the same helper.
 
@@ -32,3 +32,7 @@ Run the repository's **ordinary no-Bionics builds and GameTests** for both suppo
 **Server-side multipart tests are not client acceptance.** Real client raycasting, target hitbox selection, end-to-end interaction packets, render/animation results, and survival/creative behavior in multiplayer require separate client + dedicated-server evidence. Do not report those as verified merely because the headless GameTests are green.
 
 The current CI wiring lives in [the compatibility workflow](../.github/workflows/bionics-compatibility.yml), and the [main CI workflow](../.github/workflows/ci.yml) makes both loader lanes required. Dependency pins, source-versus-published-binary provenance, specific run outcomes and outstanding release acceptance belong in [release-scoped test evidence](../changelog/). Verify those records and the latest workflow run when preparing a release.
+
+## Replete on NeoForge
+
+The optional `createbionics:replete` profile uses the Oxhauler baseline. Replete requires assembly 12, fuel above zero or the creative sentinel −1, standing posture, no riding and no water. Its own tick drains fuel. CE does not apply the Oxhauler charge to it. The Forge 2.0.0 source comments out Replete registration. See [RepleteEntity](https://github.com/Dshbwlto/Create-Bionics/blob/HEAD/src/main/java/net/dshbwlto/createbionics/entity/custom/RepleteEntity.java) and the [Forge registry](https://github.com/Dshbwlto/Create-Bionics-1.20.1/blob/d597264a86c0e6d655e4bc9ffec23be292382882/src/main/java/net/dshbwlto/createbionics/entity/BionicsEntities.java). Real-mod Replete interaction still needs validation.
