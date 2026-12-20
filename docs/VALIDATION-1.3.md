@@ -27,3 +27,8 @@ For client acceptance, compare rendering with Flywheel enabled and disabled. Att
 Run `gradlew.bat --no-parallel verify` for the shared checks, builds, unit and game suites. See [event smoke tests](examples/README.md) for the optional runtime. Run `python scripts/verify_compat_jar.py --forge <forge-jar> --neoforge <neoforge-jar>` to check packaged resources. Use a disposable world for client tests. This is a local development build.
 
 The final local verify run with KubeJS enabled passed 81 unit tests and 101 required GameTests on Forge, plus 87 unit tests and 105 required GameTests on NeoForge. Both loaders logged all ten distinct probe events.
+
+
+### Restart checks
+
+Run `python scripts/run_restart_probe.py --project forge-1.20.1 --icy false` and repeat with `--icy true` and with `--project neoforge-1.21.1`. Each run uses an isolated world and two server processes. The probe waits for both horses to tick at least 60 times before sampling, subject to a 600-server-tick deadline. The evidence in `build/restart-evidence` records the server and worker clocks separately. The probe checks AI suppression, orbit displacement, live output and restoration of both original AI states on detach.

@@ -96,7 +96,7 @@ public final class IcyRestartProbe {
                 return;
             }
             if (chunkStage == 2) {
-                if (ticks - stageStartedTick < 60) return;
+                if (ticks - stageStartedTick < 60 || !workersTicking(level)) return;
                 for (int i = 0; i < CRANKS.length; i++) {
                     require(requireWorker(level, i) != BEFORE_UNLOAD[i], "Chunk reload reused an unloaded object " + i);
                     require(requireCrank(level, i) != CRANKS_BEFORE_UNLOAD[i], "Chunk reload reused a block entity " + i);
@@ -108,6 +108,7 @@ public final class IcyRestartProbe {
             }
             if (ticks < 60) return;
             if (!sampled) {
+                if (!workersTicking(level)) return;
                 captureSamples(level);
                 return;
             }
@@ -134,14 +135,32 @@ public final class IcyRestartProbe {
         }
     }
 
+    // A forced chunk can become available well before its entities start ticking.
+    // Measure warmup on the restored bodies, never on the AI or RPM under test.
+    // The 600-server-tick deadline still fails missing or frozen workers.
+    private static boolean workersTicking(ServerLevel level) {
+        for (int i = 0; i < WORKERS.length; i++) {
+            Entity body = level.getEntity(WORKERS[i]);
+            if (!(body instanceof Mob mob) || mob.tickCount < 60) return false;
+        }
+        return true;
+    }
+
     private static void captureSamples(ServerLevel level) {
         for (int i = 0; i < CRANKS.length; i++) {
             Mob worker = requireWorker(level, i);
             AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
+            EVIDENCE.setProperty("worker." + i + ".sampleTick", Integer.toString(worker.tickCount));
+            EVIDENCE.setProperty("worker." + i + ".sampleServerTick", Integer.toString(ticks));
             require(worker.getUUID().equals(crank.engine().getWorkerUuid()), "Loaded crank lost saved worker UUID " + i);
             require(IDENTITIES[i].equals(crank.engine().crankInstanceUuid()), "Crank instance UUID changed across reload " + i);
             require(crank.engine().isWorkerAttachmentValid(worker), "Attachment did not recover " + i);
-            require(worker.isNoAi(), "Working worker must have AI suppression " + i);
+            require(worker.isNoAi() && WorkerActivityControl.isOwnedBy(worker, CRANKS[i], IDENTITIES[i]),
+                    "Working worker must have crank-owned AI suppression " + i
+                    + " state=" + crank.engine().details() + " ticks=" + worker.tickCount
+                    + " rpm=" + crank.engine().generatedSpeed() + " physicallyReady=" + crank.engine().canPhysicallyWork()
+                    + " invalidTiles=" + crank.engine().getInvalidBlockCount() + " pos=" + worker.position()
+                    + " hp=" + worker.getHealth() + "/" + worker.getMaxHealth());
             SAMPLE_X[i] = worker.getX();
             SAMPLE_Z[i] = worker.getZ();
             SAMPLE_TICK[i] = worker.tickCount;
@@ -158,6 +177,8 @@ public final class IcyRestartProbe {
             double dz = worker.getZ() - SAMPLE_Z[i];
             double displacement = Math.sqrt(dx * dx + dz * dz);
             require(worker.tickCount >= SAMPLE_TICK[i] + 20, "Indexed worker is not actually ticking " + i);
+            require(worker.isNoAi() && WorkerActivityControl.isOwnedBy(worker, CRANKS[i], IDENTITIES[i]),
+                    "Working worker lost AI control during orbit " + i);
             require(displacement > 0.02D, "Worker did not actually orbit after reload " + i);
             require(Math.abs(crank.engine().generatedSpeed()) > 0.01F, "Crank has no live generated output " + i);
             UUID expectedUuid = WORKERS[i];
