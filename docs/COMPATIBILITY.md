@@ -26,11 +26,13 @@ This matrix describes supported loader **families**, not a promise that every up
 | Real-game lifecycle coverage (GameTest) | Full | Full |
 | Worker/path Data Maps (`createhorsepower:worker_stats`, `path_stats`) | Full (explicit pack overrides; CE bundled defaults are not shipped as Data Maps) | Not available on Forge; shared worker JSON provides exact worker/machine authoring, while paths use tags/config/bundled fallback |
 | Jade HUD integration | Full | Full |
-| KubeJS startup profiles and lifecycle events | Full | Not yet ported (no Forge KubeJS script entry point; the shared profile registry cannot be populated from scripts) |
-| Ponder scenes | Full | Not yet ported |
+| KubeJS startup profiles and lifecycle events | Implemented; all ten probe events observed in 1.3.0 | Implemented; all ten probe events observed in 1.3.0 |
+| Horse Crank and Horse Gin Ponder scenes | Shared scenes registered; graphical playback acceptance pending | Shared scenes registered; graphical playback acceptance pending |
 | Datagen (recipes, loot tables, tags) | Full | Full |
 | NeoForge Data Map datagen | Full | Not applicable (Forge has no Data Map API) |
 
-TerraFirmaCraft is never a required runtime dependency. CE only activates its built-in TFC defaults for registry IDs that actually exist. Those defaults are shared bundled fallbacks rather than NeoForge Data Map entries; shared worker JSON can override them on both loaders, with KubeJS/Data Maps providing additional NeoForge-only layers according to documented precedence.
+TerraFirmaCraft is never a required runtime dependency. CE only activates its built-in TFC defaults for registry IDs that actually exist. Those defaults are shared bundled fallbacks rather than NeoForge Data Map entries; shared worker JSON can override them on both loaders, with KubeJS providing additional layers on both loaders and Data Maps available on NeoForge only, according to documented precedence.
+
+The [1.3.0 validation record](VALIDATION-1.3.md) reports all ten optional KubeJS probe events observed on both loaders. Semantic mutation/veto and graphical Ponder acceptance remain tracked in [#43](https://github.com/UpperMoon0/CreateHorsePower-CE/issues/43).
 
 Rule: advertise a feature as supported for a loader only when the implementation and relevant tests justify it. Track release-specific verification, pinned dependencies and limitations in the matching [versioned release notes](../changelog/). Real server-side checks do not imply successful graphical-client multiplayer interaction or visual QA.
