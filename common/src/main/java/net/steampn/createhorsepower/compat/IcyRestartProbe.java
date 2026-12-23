@@ -3,6 +3,14 @@ package net.steampn.createhorsepower.compat;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.base.RotatedPillarKineticBlock;
+import com.simibubi.create.content.kinetics.base.HorizontalKineticBlock;
+import com.simibubi.create.content.kinetics.base.DirectionalKineticBlock;
+import com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlock;
+import com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlockEntity;
+import com.simibubi.create.content.kinetics.crafter.RecipeGridHandler;
+import com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.item.Items;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -67,6 +75,10 @@ public final class IcyRestartProbe {
     private static boolean partialDone;
     private static int partialSince = -1;
     private static int partialWorker = -1;
+    private static final BlockPos CRAFTER_CENTER = C1.above(20);
+    private static final String[] GIN_RECIPE = {" BWB ", " GSG ", "WWCWW", " GMG ", " AAA "};
+    private static boolean physicalCraftFilled;
+    private static boolean physicalCraftDone;
 
     private IcyRestartProbe() {}
 
@@ -82,6 +94,10 @@ public final class IcyRestartProbe {
             if (level == null) return;
             if (++ticks > 1200) throw new IllegalStateException("Restart probe exceeded 1200 actual server ticks (chunkStage=" + chunkStage + ")");
             if (!initialized) initialize(level);
+            if (PHASE.equals("write") && CRANKS.length > 2 && !physicalCraftDone) {
+                tickPhysicalCraft(level);
+                if (!physicalCraftDone) return;
+            }
             if (chunkStage == 4) {
                 // The isolated western ticket leaves the Gin's own chunk FULL,
                 // but the adjacent eastern chunk is outside its FULL radius.
@@ -240,6 +256,96 @@ public final class IcyRestartProbe {
             if (!(body instanceof Mob mob) || mob.tickCount < 60) return false;
         }
         return true;
+    }
+
+    private static BlockPos crafterPos(int col, int row) {
+        return CRAFTER_CENTER.offset(col - 2, -row, 0);
+    }
+
+    private static BlockPos motorPos() { return crafterPos(5, 2).south(); }
+    private static BlockPos outputPos() { return crafterPos(2, 4).below(); }
+
+    private static void buildPhysicalCraft(ServerLevel level) {
+        // Build only the 17 occupied cells of the released mechanical recipe, all
+        // facing NORTH. Each row converges toward its center, then down the spine.
+        for (int row = 0; row < GIN_RECIPE.length; row++) for (int col = 0; col < 5; col++) {
+            if (GIN_RECIPE[row].charAt(col) == ' ') continue;
+            Direction target = col < 2 ? Direction.EAST : col > 2 ? Direction.WEST : Direction.DOWN;
+            var base = AllBlocks.MECHANICAL_CRAFTER.getDefaultState()
+                    .setValue(HorizontalKineticBlock.HORIZONTAL_FACING, Direction.NORTH);
+            // Placement's pointingFromFacing helper expects the clicked face,
+            // not the desired output. Resolve the actual target direction.
+            var state = MechanicalCrafterBlock.POINTING.getPossibleValues().stream()
+                    .map(pointing -> base.setValue(MechanicalCrafterBlock.POINTING, pointing))
+                    .filter(candidate -> MechanicalCrafterBlock.getTargetDirection(candidate) == target)
+                    .findFirst().orElseThrow();
+            require(MechanicalCrafterBlock.getTargetDirection(state) == target,
+                    "Create crafter direction mapping mismatch");
+            level.setBlock(crafterPos(col, row), state, 3);
+        }
+        level.setBlock(outputPos(), Blocks.CHEST.defaultBlockState(), 3);
+        // The crafters are small cogs internally; feed an actual small cog next
+        // to the center row via a creative motor on its Z-axis shaft.
+        level.setBlock(crafterPos(5, 2), AllBlocks.COGWHEEL.getDefaultState()
+                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Z), 3);
+        level.setBlock(motorPos(), AllBlocks.CREATIVE_MOTOR.getDefaultState()
+                .setValue(DirectionalKineticBlock.FACING, Direction.NORTH), 3);
+    }
+
+    private static ItemStack ingredient(char c) {
+        if (c == 'W') return new ItemStack(Items.OAK_LOG);
+        if (c == 'C') return new ItemStack(BlockRegister.HORSE_CRANK.get());
+        String path = switch (c) {
+            case 'B' -> "brass_sheet";
+            case 'G' -> "large_cogwheel";
+            case 'S' -> "shaft";
+            case 'M' -> "mechanical_bearing";
+            case 'A' -> "andesite_casing";
+            default -> throw new IllegalStateException("Unexpected ingredient " + c);
+        };
+        var id = CHPApi.id("create", path);
+        require(BuiltInRegistries.ITEM.containsKey(id), "Create ingredient missing " + id);
+        return new ItemStack(BuiltInRegistries.ITEM.get(id));
+    }
+
+    private static void tickPhysicalCraft(ServerLevel level) {
+        var motor = (CreativeMotorBlockEntity) level.getBlockEntity(motorPos());
+        var root = (MechanicalCrafterBlockEntity) level.getBlockEntity(crafterPos(2, 4));
+        require(motor != null && root != null, "Physical assembly fixture missing");
+        motor.generatedSpeed.setValue(128);
+        if (!physicalCraftFilled) {
+            var chain = RecipeGridHandler.getAllCraftersOfChain(root);
+            require(chain != null && chain.size() == 17, "Create physical routing did not discover 17 crafters");
+            if (!motor.hasNetwork() || chain.stream().anyMatch(crafter -> crafter.getSpeed() == 0
+                    || !crafter.hasNetwork() || crafter.getOrCreateNetwork() != motor.getOrCreateNetwork())) return;
+            for (int row = 0; row < GIN_RECIPE.length; row++) for (int col = 0; col < 5; col++) {
+                char c = GIN_RECIPE[row].charAt(col);
+                if (c == ' ') continue;
+                var crafter = (MechanicalCrafterBlockEntity) level.getBlockEntity(crafterPos(col, row));
+                require(crafter.getInventory().insertItem(0, ingredient(c), false).isEmpty(),
+                        "Create crafter rejected recipe ingredient " + row + "/" + col);
+            }
+            EVIDENCE.setProperty("gin.physicalPoweredCrafters", Integer.toString(chain.size()));
+            physicalCraftFilled = true;
+            return;
+        }
+        var chest = (ChestBlockEntity) level.getBlockEntity(outputPos());
+        require(chest != null, "Physical recipe output chest missing");
+        int replacements = 0;
+        for (int i = 0; i < chest.getContainerSize(); i++) {
+            ItemStack stack = chest.getItem(i);
+            if (stack.isEmpty()) continue;
+            require(stack.is(BlockRegister.HORSE_GIN.get().asItem()), "Unexpected physical crafter output " + stack);
+            replacements += stack.getCount();
+        }
+        if (replacements == 0) return;
+        require(replacements == 1, "Physical Gin recipe produced an incorrect quantity");
+        require(RecipeGridHandler.getAllCraftersOfChain(root).stream()
+                        .noneMatch(MechanicalCrafterBlockEntity::craftingItemPresent),
+                "Physical Gin assembly left input in its chain");
+        EVIDENCE.setProperty("gin.physicalRecipeOutput", "createhorsepower:horse_gin");
+        EVIDENCE.setProperty("gin.physicalRecipeCount", "1");
+        physicalCraftDone = true;
     }
 
     private static HorseCrankEngine engine(AbstractHorseCrankBlockEntity machine, int index) {
@@ -412,6 +518,7 @@ public final class IcyRestartProbe {
                 IDENTITIES[i] = arm.crankInstanceUuid();
             }
         }
+        if (PHASE.equals("write") && CRANKS.length > 2) buildPhysicalCraft(level);
         initialized = true;
     }
 

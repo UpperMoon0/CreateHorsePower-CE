@@ -109,6 +109,10 @@ def main() -> int:
             raise RuntimeError("Restart did not restore original AI baselines")
     if args.icy == "false":
         write = results[0]
+        if (write.get("gin.physicalPoweredCrafters") != "17"
+                or write.get("gin.physicalRecipeOutput") != "createhorsepower:horse_gin"
+                or write.get("gin.physicalRecipeCount") != "1"):
+            raise RuntimeError("Missing real powered mechanical crafter assembly evidence")
         partial = int(write.get("gin.partialWorker", "-1"))
         if (partial not in range(2, worker_count)
                 or write.get("gin.partialWorkerUuid") != write.get(f"worker.{partial}.uuid")
