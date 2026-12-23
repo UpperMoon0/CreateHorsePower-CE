@@ -122,6 +122,18 @@ def main() -> int:
                 raise RuntimeError(f"Persisted identity changed: {key}")
         if results[1].get(f"worker.{i}.restoredNoAi") != ("true" if i % 2 == 1 else "false"):
             raise RuntimeError("Restart did not restore original AI baselines")
+    if args.addon == "tiers":
+        write, read = results
+        if (int(write.get("tier.sourceAbsentTicks", "0")) < 40
+                or write.get("tier.receiverRetained") != "true"
+                or write.get("tier.independentRecovered") != "true"
+                or "tier.receiverRpmWhileSourceUnloaded" not in write
+                or read.get("tier.noResidualPower") != "true"):
+            raise RuntimeError("Missing independent tier source/receiver chunk lifecycle")
+        for phase in results:
+            if (abs(float(phase.get("tier.remoteRpm", "0"))) <= .01
+                    or float(phase.get("tier.remoteCapacity", "0")) <= 0):
+                raise RuntimeError("Missing live remote tier receiver output/capacity")
     if worker_count == 6:
         write = results[0]
         if (write.get("gin.physicalPoweredCrafters") != "17"

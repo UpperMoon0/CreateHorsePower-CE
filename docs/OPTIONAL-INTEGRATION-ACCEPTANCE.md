@@ -46,8 +46,12 @@ and yoke attachments. All six worker/arm identities, 17-crafter physical recipe,
 partial worker/chunk unloading, restored orbit, stress aggregation and independent
 detach are required in both phases. For Tiers the existing probe persists two
 single-worker cranks and high-tier receivers, checking actual network source output
-after chunk unload/reload and restart. A source-only chunk unload with independently
-loaded receiver remains a distinct acceptance condition.
+after chunk unload/reload and restart. An additional tier shaft is 56 blocks west of its source, connected by a real
+gearbox and shaft line. Independent source unload must persist at least 40 ticks
+with the same receiver block entity loaded; observe any retained Create unloaded
+network speed, then require the same receiver to recover real RPM and exact source
+network capacity as the source/worker reconstruct. Cold restart must recover both
+receivers, and detaching the last source worker must leave zero residual power.
 
 Native CI results must be recorded before declaring either combination accepted.
 No additional Minecraft/loader version is claimed.

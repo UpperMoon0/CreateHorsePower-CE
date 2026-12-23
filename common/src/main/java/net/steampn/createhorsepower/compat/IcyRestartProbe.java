@@ -82,6 +82,14 @@ public final class IcyRestartProbe {
     private static final String[] GIN_RECIPE = {" BWB ", " GSG ", "WWCWW", " GMG ", " AAA "};
     private static boolean physicalCraftFilled;
     private static boolean physicalCraftDone;
+    // 56 blocks west of C1: three chunks separate the tier receiver and source.
+    // A receiver-only forced ticket cannot keep the source entity chunk loaded.
+    private static final BlockPos TIER_REMOTE = C1.west(56).below(2);
+    private static KineticBlockEntity tierReceiverBefore;
+    private static AbstractHorseCrankBlockEntity tierSourceBefore;
+    private static Mob tierWorkerBefore;
+    private static int tierAbsentSince = -1;
+    private static boolean tierPartialDone;
 
     private IcyRestartProbe() {}
 
@@ -100,6 +108,42 @@ public final class IcyRestartProbe {
             if (PHASE.equals("write") && CRANKS.length > 2 && !physicalCraftDone) {
                 tickPhysicalCraft(level);
                 if (!physicalCraftDone) return;
+            }
+            if (chunkStage == 6) {
+                require(level.hasChunkAt(TIER_REMOTE) && !tierReceiverBefore.isRemoved()
+                                && level.getBlockEntity(TIER_REMOTE) == tierReceiverBefore,
+                        "Independent tier receiver unloaded with source");
+                if (level.hasChunkAt(C1) || !tierSourceBefore.isRemoved()
+                        || level.getEntity(WORKERS[0]) != null) {
+                    tierAbsentSince = -1;
+                    return;
+                }
+                require(tierWorkerBefore.getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK,
+                        "Tier source worker disappeared without chunk unload");
+                if (tierAbsentSince < 0) tierAbsentSince = ticks;
+                if (ticks - tierAbsentSince < 40) return;
+                EVIDENCE.setProperty("tier.sourceAbsentTicks", Integer.toString(ticks - tierAbsentSince));
+                EVIDENCE.setProperty("tier.receiverRetained", "true");
+                // Create can retain unloaded-network capacity and speed. Record
+                // the observed speed; do not assume an unloaded source was destroyed.
+                EVIDENCE.setProperty("tier.receiverRpmWhileSourceUnloaded", Float.toString(tierReceiverBefore.getSpeed()));
+                forceTestChunks(level, true);
+                chunkStage = 7;
+                stageStartedTick = ticks;
+                return;
+            }
+            if (chunkStage == 7) {
+                if (ticks - stageStartedTick < 60 || !workersTicking(level)) return;
+                require(requireCrank(level, 0) != tierSourceBefore && requireWorker(level, 0) != tierWorkerBefore,
+                        "Tier source/worker did not reconstruct after independent unload");
+                require(level.getBlockEntity(TIER_REMOTE) == tierReceiverBefore,
+                        "Independent receiver was replaced during source reload");
+                assertTierRemote(level);
+                EVIDENCE.setProperty("tier.independentRecovered", "true");
+                tierPartialDone = true;
+                captureSamples(level);
+                chunkStage = 0;
+                return;
             }
             if (chunkStage == 4) {
                 // The isolated western ticket leaves the Gin's own chunk FULL,
@@ -194,6 +238,18 @@ public final class IcyRestartProbe {
             }
             if (detachedAt >= 0) {
                 if (ticks - detachedAt < 20) return;
+                if (TIERS) {
+                    require(level.getBlockEntity(TIER_REMOTE) instanceof KineticBlockEntity, "Remote tier receiver missing after detach");
+                    var remote = (KineticBlockEntity) level.getBlockEntity(TIER_REMOTE);
+                    require(remote.getSpeed() == 0 && remote.getTheoreticalSpeed() == 0,
+                            "Remote tier receiver retained output from removed worker");
+                    require(!remote.hasNetwork() || remote.getOrCreateNetwork().calculateCapacity() == 0,
+                            "Remote tier receiver retained source capacity after detach");
+                    EVIDENCE.setProperty("tier.noResidualPower", "true");
+                    server.saveEverything(true, true, true);
+                    finish(server, "PASS", "tiered receiver recovered from source unload and cold restart; no residual power after detach");
+                    return;
+                }
                 assertGinNetwork(level, CRANKS.length - nextGinDetach);
                 if (nextGinDetach < CRANKS.length) {
                     int i = nextGinDetach++;
@@ -223,6 +279,17 @@ public final class IcyRestartProbe {
                     EVIDENCE.setProperty("worker." + i + ".preUnloadDisplacement", EVIDENCE.getProperty("worker." + i + ".displacement"));
                 }
                 server.saveEverything(true, true, true);
+                if (TIERS && !tierPartialDone) {
+                    assertTierRemote(level);
+                    tierReceiverBefore = (KineticBlockEntity) level.getBlockEntity(TIER_REMOTE);
+                    tierSourceBefore = requireCrank(level, 0);
+                    tierWorkerBefore = requireWorker(level, 0);
+                    forceTestChunks(level, false);
+                    level.setChunkForced(TIER_REMOTE.getX() >> 4, TIER_REMOTE.getZ() >> 4, true);
+                    chunkStage = 6;
+                    stageStartedTick = ticks;
+                    return;
+                }
                 if (CRANKS.length > 2 && !partialDone) {
                     // Keep a western ticket two chunks from the hub. The
                     // eastern orbit crosses a real chunk boundary (Gin x=2191).
@@ -237,7 +304,7 @@ public final class IcyRestartProbe {
                 stageStartedTick = ticks;
                 return;
             }
-            if (PHASE.equals("read") && CRANKS.length > 2) {
+            if (PHASE.equals("read") && (CRANKS.length > 2 || TIERS)) {
                 detachedAt = ticks;
                 return;
             }
@@ -385,8 +452,27 @@ public final class IcyRestartProbe {
                 "Actual network capacity differs from independent sweep sum");
     }
 
+    private static void assertTierRemote(ServerLevel level) {
+        if (!TIERS) return;
+        var source = requireCrank(level, 0);
+        require(level.getBlockEntity(TIER_REMOTE) instanceof KineticBlockEntity, "Remote tier shaft missing");
+        var receiver = (KineticBlockEntity) level.getBlockEntity(TIER_REMOTE);
+        require(receiver.getSpeed() != 0 && Math.abs(Math.abs(receiver.getSpeed()) - Math.abs(source.getSpeed())) < .001f,
+                "Remote tier shaft failed to recover source rotation");
+        require(source.hasNetwork() && receiver.hasNetwork()
+                        && source.getOrCreateNetwork() == receiver.getOrCreateNetwork()
+                        && source.getOrCreateNetwork().sources.containsKey(source),
+                "Remote tier shaft failed to join source network");
+        float expectedCapacity = source.calculateAddedStressCapacity() * Math.abs(source.getGeneratedSpeed());
+        require(expectedCapacity > 0 && Math.abs(receiver.getOrCreateNetwork().calculateCapacity() - expectedCapacity) < .1f,
+                "Remote tier receiver capacity differs from actual source");
+        EVIDENCE.setProperty("tier.remoteRpm", Float.toString(receiver.getSpeed()));
+        EVIDENCE.setProperty("tier.remoteCapacity", Float.toString(receiver.getOrCreateNetwork().calculateCapacity()));
+    }
+
     private static void captureSamples(ServerLevel level) {
         assertGinNetwork(level, 4);
+        assertTierRemote(level);
         for (int i = 0; i < CRANKS.length; i++) {
             Mob worker = requireWorker(level, i);
             AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
@@ -411,6 +497,7 @@ public final class IcyRestartProbe {
 
     private static void verifySamples(ServerLevel level) {
         assertGinNetwork(level, 4);
+        assertTierRemote(level);
         for (int i = 0; i < CRANKS.length; i++) {
             Mob worker = requireWorker(level, i);
             AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
@@ -467,6 +554,10 @@ public final class IcyRestartProbe {
     private static void forceTestChunks(ServerLevel level, boolean forced) {
         for (BlockPos pos : java.util.Arrays.stream(CRANKS).distinct().toList()) {
             forceFixture(level, pos, forced);
+        }
+        if (TIERS) {
+            for (int x = TIER_REMOTE.getX() >> 4; x <= (C1.getX() >> 4); x++)
+                level.setChunkForced(x, C1.getZ() >> 4, forced);
         }
     }
 
@@ -526,6 +617,16 @@ public final class IcyRestartProbe {
                         if (TIERS) level.setBlock(pos.below(), tierShaft.defaultBlockState()
                                 .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Y), 3);
                         level.setBlock(pos, BlockRegister.HORSE_CRANK.get().defaultBlockState(), 3);
+                        if (TIERS && i == 0) {
+                            // AXIS=Z gearbox exposes vertical input and X output.
+                            level.setBlock(pos.below(2), AllBlocks.GEARBOX.getDefaultState()
+                                    .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Z), 3);
+                            for (int dx = 1; dx < 56; dx++)
+                                level.setBlock(pos.west(dx).below(2), AllBlocks.SHAFT.getDefaultState()
+                                        .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.X), 3);
+                            level.setBlock(TIER_REMOTE, tierShaft.defaultBlockState()
+                                    .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.X), 3);
+                        }
                     }
                 }
                 AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
