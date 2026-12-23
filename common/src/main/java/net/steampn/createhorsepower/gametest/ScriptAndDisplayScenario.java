@@ -33,7 +33,9 @@ final class ScriptAndDisplayScenario {
         }
         var workerProfile = KubeJSProfileRegistry.getWorker(EntityType.PARROT);
         helper.assertTrue(workerProfile.isPresent(), "Semantic startup fixture missing");
-        helper.assertTrue(workerProfile.get().baseRpm() == 7f && workerProfile.get().stressCapacity() == 432f,
+        helper.assertTrue(workerProfile.get().baseRpm() == 7f && workerProfile.get().stressCapacity() == 432f
+                && workerProfile.get().movementRadius() == 2.5f
+                && workerProfile.get().forMachine("createhorsepower:horse_gin").baseRpm() == 9f,
                 "Startup profile values changed");
         var path = KubeJSProfileRegistry.getPathBlock(Blocks.EMERALD_BLOCK);
         helper.assertTrue(path.isPresent() && path.get().speedMultiplier() == 1.25f

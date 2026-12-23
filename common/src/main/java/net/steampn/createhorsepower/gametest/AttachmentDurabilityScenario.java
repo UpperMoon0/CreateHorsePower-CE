@@ -27,7 +27,7 @@ public final class AttachmentDurabilityScenario {
         BlockPos center = new BlockPos(12, 3, 12);
         BlockPos worldCenter = h.absolutePos(center);
         for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) {
-            h.setBlock(center.offset(x, -1, z), Blocks.STONE);
+            h.setBlock(center.offset(x, -1, z), Blocks.COBBLESTONE);
             h.setBlock(center.offset(x, 0, z), Blocks.AIR);
             h.setBlock(center.offset(x, 1, z), Blocks.AIR);
             h.setBlock(center.offset(x, 2, z), Blocks.AIR);
@@ -56,11 +56,13 @@ public final class AttachmentDurabilityScenario {
                 "Foreign machine cannot wear even an owned work item");
         var marker = horse.getPersistentData().getCompound(WorkerAttachmentControl.MARKER_KEY);
         h.assertTrue(marker.getInt("EquipmentWearTicks") == 0, "Idle or foreign calls do not wear equipment");
-        h.setBlock(center.below(), Blocks.STONE);
+        h.setBlock(center.below(), Blocks.COBBLESTONE);
         // Run exactly one successful engine tick, with normal movement and fuel gates.
         engine.afterHostTick();
         h.assertTrue(engine.isWorking() && marker.getInt("EquipmentWearTicks") == 1,
-                "One successful work tick consumes exactly one durability");
+                "One successful work tick consumes exactly one durability: " + engine.details()
+                        + " coverage=" + engine.getCoveragePercent() + " redstone=" + engine.isStoppedByRedstone()
+                        + " wear=" + marker.getInt("EquipmentWearTicks") + " pos=" + horse.position());
         // Simulate the persistent compound round-trip (not a fresh-process restart).
         horse.getPersistentData().put(WorkerAttachmentControl.MARKER_KEY, marker.copy());
         engine.detachWorker(true);

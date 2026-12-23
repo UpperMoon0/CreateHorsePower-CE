@@ -18,7 +18,16 @@ public class WorkerProfilesKubeEvent extends PowerEvent {
             "healthScaling", "healthReference", "requiresTamed", "allowBaby"
     );
 
-    public void add(String entityId, Map<String, Object> properties) {
+    public void add(String entityId, Object profile) {
+        // Rhino versions disagree on Map-versus-record overload ranking. A single
+        // entry point keeps JavaScript object literals on the validated defaults path.
+        if (profile instanceof WorkerStats stats) {
+            KubeJSProfileRegistry.registerWorker(java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId)), stats);
+            return;
+        }
+        if (!(profile instanceof Map<?, ?> properties)) {
+            throw new IllegalArgumentException("worker profile must be an object or WorkerStats");
+        }
         rejectUnknownKeys(properties, PROFILE_KEYS, "worker profile");
         ResourceLocation id = java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId));
         WorkerStats.Builder builder = WorkerStats.builder();
@@ -116,7 +125,4 @@ public class WorkerProfilesKubeEvent extends PowerEvent {
         }
     }
 
-    public void add(String entityId, WorkerStats stats) {
-        KubeJSProfileRegistry.registerWorker(java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId)), stats);
-    }
 }
