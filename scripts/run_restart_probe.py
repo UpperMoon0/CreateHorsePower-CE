@@ -108,6 +108,14 @@ def main() -> int:
         if results[1].get(f"worker.{i}.restoredNoAi") != ("true" if i % 2 == 1 else "false"):
             raise RuntimeError("Restart did not restore original AI baselines")
     if args.icy == "false":
+        write = results[0]
+        partial = int(write.get("gin.partialWorker", "-1"))
+        if (partial not in range(2, worker_count)
+                or write.get("gin.partialWorkerUuid") != write.get(f"worker.{partial}.uuid")
+                or int(write.get("gin.partialAbsentTicks", "0")) < 40
+                or write.get("gin.partialHubRetained") != "true"
+                or write.get("gin.partialRecovered") != "true"):
+            raise RuntimeError("Missing genuine partial Gin/worker chunk-boundary lifecycle")
         if results[1].get("gin.noResidualPower") != "true":
             raise RuntimeError("Gin receiver retained power after last detach")
         for i in range(2, worker_count):

@@ -39,7 +39,7 @@ import java.util.UUID;
  */
 public final class IcyRestartProbe {
     private static final String PHASE = System.getProperty("createhorsepower.restart.phase", "");
-    private static final BlockPos GIN = new BlockPos(2048 + 72, 70, 2048 + 8);
+    private static final BlockPos GIN = new BlockPos(2048 + 143, 70, 2048 + 8);
     private static final BlockPos C1 = new BlockPos(2048 + 8, 70, 2048 + 8);
     private static final BlockPos C2 = new BlockPos(2048 + 40, 70, 2048 + 8);
     // Keep the optional Icy fixture unchanged; the vanilla case adds a four-worker
@@ -64,6 +64,9 @@ public final class IcyRestartProbe {
     private static boolean done;
     private static int detachedAt = -1;
     private static int nextGinDetach = 2;
+    private static boolean partialDone;
+    private static int partialSince = -1;
+    private static int partialWorker = -1;
 
     private IcyRestartProbe() {}
 
@@ -77,8 +80,57 @@ public final class IcyRestartProbe {
             if (!PHASE.equals("write") && !PHASE.equals("read")) throw new IllegalStateException("Unknown restart phase " + PHASE);
             ServerLevel level = server.overworld();
             if (level == null) return;
-            if (++ticks > 600) throw new IllegalStateException("Restart probe exceeded 600 actual server ticks (chunkStage=" + chunkStage + ")");
+            if (++ticks > 1200) throw new IllegalStateException("Restart probe exceeded 1200 actual server ticks (chunkStage=" + chunkStage + ")");
             if (!initialized) initialize(level);
+            if (chunkStage == 4) {
+                // The isolated western ticket leaves the Gin's own chunk FULL,
+                // but the adjacent eastern chunk is outside its FULL radius.
+                // This is a real border demotion, not a synthetic removed flag.
+                var gin = CRANKS_BEFORE_UNLOAD[2];
+                require(level.hasChunkAt(GIN) && !gin.isRemoved(),
+                        "Partial unload unexpectedly discarded the Gin hub");
+                for (int i = 2; i < WORKERS.length; i++) {
+                    require(engine(gin, i).isAssignedWorker(WORKERS[i]),
+                            "Hub discarded an assignment during partial unload " + i);
+                    require(IDENTITIES[i].equals(engine(gin, i).crankInstanceUuid()),
+                            "Hub changed an arm identity during partial unload " + i);
+                    if (partialWorker < 0 && level.getEntity(WORKERS[i]) == null
+                            && BEFORE_UNLOAD[i].getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK
+                            && !level.hasChunkAt(BEFORE_UNLOAD[i].blockPosition())) {
+                        partialWorker = i;
+                    }
+                }
+                if (partialWorker < 0) return;
+                if (level.getEntity(WORKERS[partialWorker]) != null
+                        || level.hasChunkAt(BEFORE_UNLOAD[partialWorker].blockPosition())) {
+                    partialWorker = -1;
+                    partialSince = -1;
+                    return;
+                }
+                if (partialSince < 0) partialSince = ticks;
+                if (ticks - partialSince < 40) return;
+                EVIDENCE.setProperty("gin.partialWorker", Integer.toString(partialWorker));
+                EVIDENCE.setProperty("gin.partialWorkerUuid", WORKERS[partialWorker].toString());
+                EVIDENCE.setProperty("gin.partialAbsentTicks", Integer.toString(ticks - partialSince));
+                EVIDENCE.setProperty("gin.partialHubRetained", "true");
+                forceFixture(level, GIN, true);
+                level.setChunkForced((GIN.getX() >> 4) - 2, GIN.getZ() >> 4, false);
+                chunkStage = 5;
+                stageStartedTick = ticks;
+                return;
+            }
+            if (chunkStage == 5) {
+                if (ticks - stageStartedTick < 60 || !workersTicking(level)) return;
+                require(requireCrank(level, 2) == CRANKS_BEFORE_UNLOAD[2],
+                        "Partial unload did not preserve the same hub object");
+                require(requireWorker(level, partialWorker) != BEFORE_UNLOAD[partialWorker],
+                        "Partial reload did not reconstruct the unloaded worker");
+                EVIDENCE.setProperty("gin.partialRecovered", "true");
+                partialDone = true;
+                captureSamples(level);
+                chunkStage = 0;
+                return;
+            }
             if (chunkStage == 1) {
                 // Do not ask for block entities/chunks while awaiting unload:
                 // every lookup here is an index or already-loaded-state query.
@@ -152,6 +204,15 @@ public final class IcyRestartProbe {
                     EVIDENCE.setProperty("worker." + i + ".preUnloadDisplacement", EVIDENCE.getProperty("worker." + i + ".displacement"));
                 }
                 server.saveEverything(true, true, true);
+                if (CRANKS.length > 2 && !partialDone) {
+                    // Keep a western ticket two chunks from the hub. The
+                    // eastern orbit crosses a real chunk boundary (Gin x=2191).
+                    level.setChunkForced((GIN.getX() >> 4) - 2, GIN.getZ() >> 4, true);
+                    forceFixture(level, GIN, false);
+                    chunkStage = 4;
+                    stageStartedTick = ticks;
+                    return;
+                }
                 forceTestChunks(level, false);
                 chunkStage = 1;
                 stageStartedTick = ticks;
@@ -172,7 +233,7 @@ public final class IcyRestartProbe {
 
     // A forced chunk can become available well before its entities start ticking.
     // Measure warmup on the restored bodies, never on the AI or RPM under test.
-    // The 600-server-tick deadline still fails missing or frozen workers.
+    // The 1200-server-tick deadline still fails missing or frozen workers.
     private static boolean workersTicking(ServerLevel level) {
         for (int i = 0; i < WORKERS.length; i++) {
             Entity body = level.getEntity(WORKERS[i]);
@@ -279,13 +340,16 @@ public final class IcyRestartProbe {
 
     private static void forceTestChunks(ServerLevel level, boolean forced) {
         for (BlockPos pos : java.util.Arrays.stream(CRANKS).distinct().toList()) {
-            // Tickets are restricted to the probe's distant isolated fixtures,
-            // outside vanilla spawn tickets and independent of any player.
-            for (int x = (pos.getX() >> 4) - 1; x <= (pos.getX() >> 4) + 1; x++) {
-                for (int z = (pos.getZ() >> 4) - 1; z <= (pos.getZ() >> 4) + 1; z++) level.setChunkForced(x, z, forced);
-            }
-            if (forced) level.getChunkAt(pos);
+            forceFixture(level, pos, forced);
         }
+    }
+
+    private static void forceFixture(ServerLevel level, BlockPos pos, boolean forced) {
+        // Probe-only tickets are distant from spawn and all players.
+        for (int x = (pos.getX() >> 4) - 1; x <= (pos.getX() >> 4) + 1; x++) {
+            for (int z = (pos.getZ() >> 4) - 1; z <= (pos.getZ() >> 4) + 1; z++) level.setChunkForced(x, z, forced);
+        }
+        if (forced) level.getChunkAt(pos);
     }
 
     private static void initialize(ServerLevel level) throws Exception {
