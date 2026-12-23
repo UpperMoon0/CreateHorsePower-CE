@@ -108,6 +108,8 @@ neoForge {
         gameTestServer {
             if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
                 gameDirectory = project.file("build/tiers-gametest")
+            } else if (providers.gradleProperty('dragnCompatibilityTest').getOrElse('false').toBoolean()) {
+                gameDirectory = project.file("build/dragn-gametest")
             }
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()
@@ -159,10 +161,21 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
                 into project.file('build/tiers-gametest/kubejs/startup_scripts')
             }
         }
+        // GameTestServer isn't a DedicatedServer: DragN's cosmetic resource-pack
+        // lookup otherwise reaches client Minecraft. Disable only that feature in
+        // this isolated harness. The real dedicated restart uses native defaults.
+        def dragn = providers.gradleProperty('dragnCompatibilityTest').getOrElse('false').toBoolean()
+        if (dragn) {
+            project.copy {
+                from rootProject.file('common/src/gametest/resources/livestock-overhaul-common.toml')
+                into project.file('build/dragn-gametest/config')
+            }
+        }
+        def testDir = providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()
+                ? 'build/tiers-gametest' : dragn ? 'build/dragn-gametest' : 'run'
         project.copy {
             from rootProject.file('common/src/gametest/resources/gameteststructures')
-            into project.file(providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()
-                    ? 'build/tiers-gametest/gameteststructures' : 'run/gameteststructures')
+            into project.file(testDir + '/gameteststructures')
         }
     }
 }

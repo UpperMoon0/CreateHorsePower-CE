@@ -42,7 +42,7 @@ public final class WelfareFatigueScenario {
                 && crank[0].getGeneratedSpeed() != 0, "Horse must start working"))
                 .thenExecute(() -> {
                     var saved = snapshot(crank[0]);
-                    near(h, saved.getFloat("TraitRpm"), 1.5f, "RPM trait");
+                    near(h, saved.getFloat("TraitRPM"), 1.5f, "RPM trait");
                     near(h, saved.getFloat("TraitStress"), 1.75f, "Stress trait");
                     near(h, saved.getFloat("TraitEfficiency"), 1.25f, "Efficiency trait");
                     near(h, saved.getFloat("TraitWorkload"), 1.5f, "Workload trait");
@@ -90,6 +90,16 @@ public final class WelfareFatigueScenario {
                         "Fed and recovered worker must resume with restored stress"))
                 .thenExecute(() -> h.assertTrue(!crank[0].tryFeed(food, player) && food.getCount() == 1,
                         "Resumed worker must not consume another feed"))
+                .thenExecute(() -> horse[0].setRemainingFireTicks(40))
+                .thenWaitUntil(() -> h.assertTrue(crank[0].workerDetails(false).contains("unsafe: burning")
+                        && crank[0].getGeneratedSpeed() == 0
+                        && crank[0].engine().isAssignedWorker(horse[0].getUUID()),
+                        "Burning horse must retain attachment but stop generation"))
+                .thenExecute(() -> {
+                    horse[0].setRemainingFireTicks(0);
+                    horse[0].setHealth(horse[0].getMaxHealth());
+                }).thenWaitUntil(() -> h.assertTrue(crank[0].getGeneratedSpeed() != 0,
+                        "Extinguished horse must resume"))
                 .thenExecute(() -> com.mojang.logging.LogUtils.getLogger().info("CHP_WELFARE_PASS {}", System.getenv("CHP_WELFARE_RUN")))
                 .thenSucceed();
     }

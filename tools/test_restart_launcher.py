@@ -25,6 +25,23 @@ class RestartLauncherTests(unittest.TestCase):
                     runner.run(command, root, output, 10)
                     self.assertIn("CHP_WRAPPER_OK", output.read_text(encoding="utf-8"))
 
+    def test_restart_evidence_decodes_java_store_values(self):
+        with tempfile.TemporaryDirectory(prefix="chp-restart-properties-") as tmp:
+            path = Path(tmp) / "restart-write.properties"
+            path.write_text(
+                "#CHP fixture\n"
+                "worker.0.type=dragnlivestock\\:o_horse\n"
+                "gin.physicalRecipeOutput=createhorsepower\\:horse_gin\n"
+                "message=space\\ tab\\tunicode\\u00e9\\\\tail\n",
+                encoding="iso-8859-1",
+            )
+            for runner in (icy, bionics):
+                with self.subTest(runner=runner.__name__):
+                    evidence = runner.properties(path)
+                    self.assertEqual(evidence["worker.0.type"], "dragnlivestock:o_horse")
+                    self.assertEqual(evidence["gin.physicalRecipeOutput"], "createhorsepower:horse_gin")
+                    self.assertEqual(evidence["message"], "space tab\tunicodeé\\tail")
+
     def test_missing_wrapper_rejected_before_launch(self):
         with tempfile.TemporaryDirectory(prefix="chp-restart-missing-") as tmp:
             for runner in (icy, bionics):

@@ -12,13 +12,11 @@ import sys
 import tempfile
 
 
-def properties(path: Path) -> dict[str, str]:
-    result = {}
-    for line in path.read_text(encoding="iso-8859-1").splitlines():
-        if line and not line.startswith(("#", "!")) and "=" in line:
-            key, value = line.split("=", 1)
-            result[key] = value
-    return result
+# The scripts may run as standalone entrypoints or be imported by tests.
+if __package__:
+    from .restart_properties import properties
+else:
+    from restart_properties import properties
 
 
 def run(command: list[str], root: Path, log: Path, timeout: int) -> None:

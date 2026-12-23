@@ -31,6 +31,13 @@ The latter uses a separate build/tiers-gametest directory with a startup fixture
 1 RPM/1 SU and 256 RPM/8192 SU. Untiered, native tiered, and low-limit
 receivers are tested without installing Create Tiers into the release artifact.
 The DragN tests spawn and attach the exact registered adult horse/cow types.
+The isolated `build/dragn-gametest` fixture disables only the upstream dynamic
+resource cosmetic spawn option: upstream `OHorse.onAddedToWorld/onAddedToLevel`
+selects a client-only texture code path when the server is not a
+`DedicatedServer`, which is true of Minecraft's native GameTestServer. Both
+released 4.0.2 binaries reproduced that error. The normal dedicated-server
+restart probe uses its own fresh world and unmodified DragN defaults. This is
+not a change to the modpack or a claim that client-dynamic coats are tested.
 
 The optional Jenkins actions also use the existing isolated two-JVM restart probe.
 For DragN the probe persists each real species; for Tiers it persists the high-tier

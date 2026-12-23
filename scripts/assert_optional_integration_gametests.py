@@ -11,7 +11,7 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 wrapper = root / args.project / "src/main/java/net/steampn/createhorsepower/gametest/OptionalIntegrationGameTests.java"
 expected = wrapper.read_text(encoding="utf-8").count("@GameTest(")
-run_path = "build/tiers-gametest" if args.addon == "tiers" else "run"
+run_path = f"build/{args.addon}-gametest"
 log = (root / args.project / run_path / "logs/latest.log").read_text(encoding="utf-8", errors="replace")
 counts = [int(n) for n in re.findall(r"(\d+) tests are now running", log)]
 passed = [int(n) for n in re.findall(r"All (\d+) required tests passed", log)]
