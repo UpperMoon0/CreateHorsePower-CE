@@ -73,6 +73,7 @@ def main() -> int:
     (work / "server.properties").write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8")
     gradle_prefix = gradle_launcher(root)
     results = []
+    worker_count = 2 if args.icy == "true" else 6
     print(f"Isolated restart world and evidence: {work}", flush=True)
     for phase in ["write", "read"]:
         command = [*gradle_prefix, f":{args.project}:runServer", f"-PicyCompatibilityTest={args.icy}", f"-PchpRestartPhase={phase}", f"-PchpRestartDirectory={work}", "--no-daemon", "--stacktrace", "--max-workers=2"]
@@ -83,7 +84,9 @@ def main() -> int:
         result = properties(evidence)
         if result.get("status") != "PASS" or result.get("phase") != phase or result.get("icy") != args.icy:
             raise RuntimeError(f"{phase} probe failed: {result}")
-        for i in range(2):
+        if int(result.get("workerCount", "0")) != worker_count:
+            raise RuntimeError(f"Unexpected worker fixture count: {result}")
+        for i in range(worker_count):
             if int(result.get(f"worker.{i}.sampleTick", "0")) < 60:
                 raise RuntimeError(f"Premature worker sample: {result}")
             if int(result.get(f"worker.{i}.tickDelta", "0")) < 20 or float(result.get(f"worker.{i}.displacement", "0")) <= 0.02 or abs(float(result.get(f"worker.{i}.rpm", "0"))) <= 0.01:
@@ -92,18 +95,24 @@ def main() -> int:
         print(f"{args.project} Icy={args.icy} {phase}: PASS", flush=True)
     if results[0].get("pid") == results[1].get("pid"):
         raise RuntimeError("Restart phases unexpectedly share one JVM PID")
-    for i in range(2):
+    for i in range(worker_count):
         if (results[0].get(f"worker.{i}.chunkUnloaded") != "true"
                 or results[0].get(f"worker.{i}.blockEntityUnloaded") != "true"
                 or int(results[0].get(f"worker.{i}.unloadedQuiescenceTicks", "0")) < 20
                 or results[0].get(f"worker.{i}.chunkReloaded") != "true"):
             raise RuntimeError("Write phase did not observe completed chunk/entity/BE unloading and reloading")
-        for field in ["uuid", "crank", "type"]:
+        for field in ["uuid", "crank", "type", "attachmentMode"]:
             key = f"worker.{i}.{field}"
-            if results[0].get(key) != results[1].get(key):
+            if not results[0].get(key) or results[0].get(key) != results[1].get(key):
                 raise RuntimeError(f"Persisted identity changed: {key}")
-        if results[1].get(f"worker.{i}.restoredNoAi") != ("true" if i == 1 else "false"):
-            raise RuntimeError("Restart did not restore both original AI baselines")
+        if results[1].get(f"worker.{i}.restoredNoAi") != ("true" if i % 2 == 1 else "false"):
+            raise RuntimeError("Restart did not restore original AI baselines")
+    if args.icy == "false":
+        if results[1].get("gin.noResidualPower") != "true":
+            raise RuntimeError("Gin receiver retained power after last detach")
+        for i in range(2, worker_count):
+            if results[1].get(f"gin.remainingAfter.{i}") != str(worker_count - i - 1):
+                raise RuntimeError(f"Gin independent detach evidence missing: {i}")
     (work / "restart-summary.json").write_text(json.dumps({"project": args.project, "icy": args.icy, "status": "PASS", "phases": results}, indent=2), encoding="utf-8")
     print(f"CHP_RESTART_ACCEPTANCE PASS {args.project} icy={args.icy}", flush=True)
     return 0

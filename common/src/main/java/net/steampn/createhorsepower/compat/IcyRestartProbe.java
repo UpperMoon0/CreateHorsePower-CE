@@ -1,6 +1,13 @@
 package net.steampn.createhorsepower.compat;
 
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
+import com.simibubi.create.content.kinetics.base.RotatedPillarKineticBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
+import net.steampn.createhorsepower.blocks.crank.HorseCrankEngine;
+import net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -32,15 +39,21 @@ import java.util.UUID;
  */
 public final class IcyRestartProbe {
     private static final String PHASE = System.getProperty("createhorsepower.restart.phase", "");
-    private static final BlockPos[] CRANKS = {new BlockPos(2048 + 8, 70, 2048 + 8), new BlockPos(2048 + 40, 70, 2048 + 8)};
-    private static final UUID[] WORKERS = new UUID[2];
-    private static final UUID[] IDENTITIES = new UUID[2];
-    private static final double[] SAMPLE_X = new double[2];
-    private static final double[] SAMPLE_Z = new double[2];
-    private static final int[] SAMPLE_TICK = new int[2];
+    private static final BlockPos GIN = new BlockPos(2048 + 72, 70, 2048 + 8);
+    private static final BlockPos C1 = new BlockPos(2048 + 8, 70, 2048 + 8);
+    private static final BlockPos C2 = new BlockPos(2048 + 40, 70, 2048 + 8);
+    // Keep the optional Icy fixture unchanged; the vanilla case adds a four-worker
+    // Gin plus the same two independent single-worker controls.
+    private static final BlockPos[] CRANKS = Boolean.getBoolean("createhorsepower.icyExpected")
+            ? new BlockPos[]{C1, C2} : new BlockPos[]{C1, C2, GIN, GIN, GIN, GIN};
+    private static final UUID[] WORKERS = new UUID[CRANKS.length];
+    private static final UUID[] IDENTITIES = new UUID[CRANKS.length];
+    private static final double[] SAMPLE_X = new double[CRANKS.length];
+    private static final double[] SAMPLE_Z = new double[CRANKS.length];
+    private static final int[] SAMPLE_TICK = new int[CRANKS.length];
     private static final Properties EVIDENCE = new Properties();
-    private static final Mob[] BEFORE_UNLOAD = new Mob[2];
-    private static final AbstractHorseCrankBlockEntity[] CRANKS_BEFORE_UNLOAD = new AbstractHorseCrankBlockEntity[2];
+    private static final Mob[] BEFORE_UNLOAD = new Mob[CRANKS.length];
+    private static final AbstractHorseCrankBlockEntity[] CRANKS_BEFORE_UNLOAD = new AbstractHorseCrankBlockEntity[CRANKS.length];
     private static int ticks;
     private static int chunkStage;
     private static int stageStartedTick;
@@ -49,6 +62,8 @@ public final class IcyRestartProbe {
     private static boolean initialized;
     private static boolean sampled;
     private static boolean done;
+    private static int detachedAt = -1;
+    private static int nextGinDetach = 2;
 
     private IcyRestartProbe() {}
 
@@ -106,6 +121,22 @@ public final class IcyRestartProbe {
                 chunkStage = 3;
                 return;
             }
+            if (detachedAt >= 0) {
+                if (ticks - detachedAt < 20) return;
+                assertGinNetwork(level, CRANKS.length - nextGinDetach);
+                if (nextGinDetach < CRANKS.length) {
+                    int i = nextGinDetach++;
+                    var gin = requireCrank(level, i);
+                    detachAndVerify(level, gin, i);
+                    EVIDENCE.setProperty("gin.remainingAfter." + i, Integer.toString(CRANKS.length - nextGinDetach));
+                    detachedAt = ticks;
+                    return;
+                }
+                EVIDENCE.setProperty("gin.noResidualPower", "true");
+                server.saveEverything(true, true, true);
+                finish(server, "PASS", "persisted workers resumed in a fresh JVM; original AI and attachments restored");
+                return;
+            }
             if (ticks < 60) return;
             if (!sampled) {
                 if (!workersTicking(level)) return;
@@ -124,6 +155,10 @@ public final class IcyRestartProbe {
                 forceTestChunks(level, false);
                 chunkStage = 1;
                 stageStartedTick = ticks;
+                return;
+            }
+            if (PHASE.equals("read") && CRANKS.length > 2) {
+                detachedAt = ticks;
                 return;
             }
             server.saveEverything(true, true, true);
@@ -146,20 +181,55 @@ public final class IcyRestartProbe {
         return true;
     }
 
+    private static HorseCrankEngine engine(AbstractHorseCrankBlockEntity machine, int index) {
+        return index < 2 ? machine.engine() : machine.engineFor(WORKERS[index]);
+    }
+
+    private static void assertGinNetwork(ServerLevel level, int expectedWorkers) {
+        if (CRANKS.length == 2) return;
+        var gin = requireCrank(level, 2);
+        require(gin.isGin() && gin.occupied() == expectedWorkers, "Gin occupancy mismatch");
+        require(level.getBlockEntity(GIN.below()) instanceof KineticBlockEntity, "Gin receiver missing");
+        var receiver = (KineticBlockEntity) level.getBlockEntity(GIN.below());
+        if (expectedWorkers == 0) {
+            require(gin.getGeneratedSpeed() == 0 && gin.getSpeed() == 0 && receiver.getSpeed() == 0,
+                    "Gin/receiver retained rotation after last detach");
+            require(!receiver.hasNetwork() || receiver.getOrCreateNetwork().calculateCapacity() == 0,
+                    "Gin left residual receiver capacity");
+            return;
+        }
+        require(gin.hasNetwork() && receiver.hasNetwork()
+                        && gin.getOrCreateNetwork() == receiver.getOrCreateNetwork(),
+                "Gin and shaft must share one real Create network");
+        require(receiver.getSpeed() != 0 && Math.abs(receiver.getTheoreticalSpeed() - gin.getTheoreticalSpeed()) < .001F,
+                "Gin failed to transmit live output");
+        require(gin.getOrCreateNetwork().sources.containsKey(gin), "Gin not registered as network source");
+        float expectedStress = 0;
+        for (int i = 2; i < CRANKS.length; i++) {
+            var arm = engine(gin, i);
+            if (arm.isAssignedWorker(WORKERS[i])) expectedStress += arm.outputStress();
+        }
+        require(expectedStress > 0 && Math.abs(gin.calculateAddedStressCapacity() * Math.abs(gin.getGeneratedSpeed())
+                - expectedStress) < .1F, "Gin aggregate stress differs from live independent arms");
+        require(Math.abs(gin.getOrCreateNetwork().calculateCapacity() - expectedStress) < .1F,
+                "Actual network capacity differs from independent sweep sum");
+    }
+
     private static void captureSamples(ServerLevel level) {
+        assertGinNetwork(level, 4);
         for (int i = 0; i < CRANKS.length; i++) {
             Mob worker = requireWorker(level, i);
             AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
             EVIDENCE.setProperty("worker." + i + ".sampleTick", Integer.toString(worker.tickCount));
             EVIDENCE.setProperty("worker." + i + ".sampleServerTick", Integer.toString(ticks));
-            require(worker.getUUID().equals(crank.engine().getWorkerUuid()), "Loaded crank lost saved worker UUID " + i);
-            require(IDENTITIES[i].equals(crank.engine().crankInstanceUuid()), "Crank instance UUID changed across reload " + i);
-            require(crank.engine().isWorkerAttachmentValid(worker), "Attachment did not recover " + i);
+            require(worker.getUUID().equals(engine(crank, i).getWorkerUuid()), "Loaded crank lost saved worker UUID " + i);
+            require(IDENTITIES[i].equals(engine(crank, i).crankInstanceUuid()), "Crank instance UUID changed across reload " + i);
+            require(engine(crank, i).isWorkerAttachmentValid(worker), "Attachment did not recover " + i);
             require(worker.isNoAi() && WorkerActivityControl.isOwnedBy(worker, CRANKS[i], IDENTITIES[i]),
                     "Working worker must have crank-owned AI suppression " + i
-                    + " state=" + crank.engine().details() + " ticks=" + worker.tickCount
-                    + " rpm=" + crank.engine().generatedSpeed() + " physicallyReady=" + crank.engine().canPhysicallyWork()
-                    + " invalidTiles=" + crank.engine().getInvalidBlockCount() + " pos=" + worker.position()
+                    + " state=" + engine(crank, i).details() + " ticks=" + worker.tickCount
+                    + " rpm=" + engine(crank, i).generatedSpeed() + " physicallyReady=" + engine(crank, i).canPhysicallyWork()
+                    + " invalidTiles=" + engine(crank, i).getInvalidBlockCount() + " pos=" + worker.position()
                     + " hp=" + worker.getHealth() + "/" + worker.getMaxHealth());
             SAMPLE_X[i] = worker.getX();
             SAMPLE_Z[i] = worker.getZ();
@@ -170,6 +240,7 @@ public final class IcyRestartProbe {
     }
 
     private static void verifySamples(ServerLevel level) {
+        assertGinNetwork(level, 4);
         for (int i = 0; i < CRANKS.length; i++) {
             Mob worker = requireWorker(level, i);
             AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
@@ -180,29 +251,34 @@ public final class IcyRestartProbe {
             require(worker.isNoAi() && WorkerActivityControl.isOwnedBy(worker, CRANKS[i], IDENTITIES[i]),
                     "Working worker lost AI control during orbit " + i);
             require(displacement > 0.02D, "Worker did not actually orbit after reload " + i);
-            require(Math.abs(crank.engine().generatedSpeed()) > 0.01F, "Crank has no live generated output " + i);
+            require(Math.abs(engine(crank, i).generatedSpeed()) > 0.01F, "Crank has no live generated output " + i);
             UUID expectedUuid = WORKERS[i];
             long count = level.getEntitiesOfClass(Mob.class, new AABB(CRANKS[i]).inflate(12),
                     candidate -> expectedUuid.equals(candidate.getUUID())).size();
             require(count == 1, "Expected exactly one indexed body for persisted worker " + i + ", found " + count);
             EVIDENCE.setProperty("worker." + i + ".uuid", worker.getUUID().toString());
             EVIDENCE.setProperty("worker." + i + ".type", BuiltInRegistries.ENTITY_TYPE.getKey(worker.getType()).toString());
-            EVIDENCE.setProperty("worker." + i + ".crank", crank.engine().crankInstanceUuid().toString());
+            EVIDENCE.setProperty("worker." + i + ".crank", engine(crank, i).crankInstanceUuid().toString());
             EVIDENCE.setProperty("worker." + i + ".displacement", Double.toString(displacement));
             EVIDENCE.setProperty("worker." + i + ".tickDelta", Integer.toString(worker.tickCount - SAMPLE_TICK[i]));
-            EVIDENCE.setProperty("worker." + i + ".rpm", Float.toString(crank.engine().generatedSpeed()));
-            if (PHASE.equals("read")) {
-                crank.detachWorker(true);
-                require(!worker.isLeashed(), "Detach left a leash after restart " + i);
-                require(!WorkerAttachmentControl.hasMarker(worker) && !WorkerActivityControl.hasMarker(worker), "Detach left ownership markers " + i);
-                require(worker.isNoAi() == (i == 1), "Original NoAI baseline was not restored " + i);
-                EVIDENCE.setProperty("worker." + i + ".restoredNoAi", Boolean.toString(worker.isNoAi()));
-            }
+            EVIDENCE.setProperty("worker." + i + ".rpm", Float.toString(engine(crank, i).generatedSpeed()));
+            EVIDENCE.setProperty("worker." + i + ".attachmentMode", engine(crank, i).attachmentMode().serializedName());
+            if (PHASE.equals("read") && i < 2) detachAndVerify(level, crank, i);
         }
     }
 
+    private static void detachAndVerify(ServerLevel level, AbstractHorseCrankBlockEntity crank, int i) {
+        Mob worker = requireWorker(level, i);
+        engine(crank, i).detachWorker(true);
+        require(!worker.isLeashed(), "Detach left a leash after restart " + i);
+        require(!WorkerAttachmentControl.hasMarker(worker) && !WorkerActivityControl.hasMarker(worker),
+                "Detach left ownership markers " + i);
+        require(worker.isNoAi() == (i % 2 == 1), "Original NoAI baseline was not restored " + i);
+        EVIDENCE.setProperty("worker." + i + ".restoredNoAi", Boolean.toString(worker.isNoAi()));
+    }
+
     private static void forceTestChunks(ServerLevel level, boolean forced) {
-        for (BlockPos pos : CRANKS) {
+        for (BlockPos pos : java.util.Arrays.stream(CRANKS).distinct().toList()) {
             // Tickets are restricted to the probe's distant isolated fixtures,
             // outside vanilla spawn tickets and independent of any player.
             for (int x = (pos.getX() >> 4) - 1; x <= (pos.getX() >> 4) + 1; x++) {
@@ -220,6 +296,7 @@ public final class IcyRestartProbe {
         require(icy == Boolean.getBoolean("createhorsepower.icyExpected"), "Actual Icy dependency presence differs from requested mode");
         EVIDENCE.setProperty("icy", Boolean.toString(icy));
         EVIDENCE.setProperty("phase", PHASE);
+        EVIDENCE.setProperty("workerCount", Integer.toString(CRANKS.length));
         EVIDENCE.setProperty("pid", Long.toString(ProcessHandle.current().pid()));
         forceTestChunks(level, true);
         if (PHASE.equals("read")) {
@@ -235,24 +312,40 @@ public final class IcyRestartProbe {
             require(!Files.exists(directory().resolve("restart-write.properties")), "Write probe refuses to overwrite previous evidence");
             for (int i = 0; i < CRANKS.length; i++) {
                 BlockPos pos = CRANKS[i];
-                for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) {
-                    level.setBlock(pos.offset(x, -1, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
-                    for (int y = 0; y <= 4; y++) level.setBlock(pos.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+                if (i <= 2) {
+                    for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) {
+                        level.setBlock(pos.offset(x, -1, z), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+                        for (int y = 0; y <= 4; y++) level.setBlock(pos.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3);
+                    }
+                    if (i == 2) {
+                        level.setBlock(pos.below(), AllBlocks.SHAFT.getDefaultState()
+                                .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Y), 3);
+                        level.setBlock(pos, BlockRegister.HORSE_GIN.get().defaultBlockState(), 3);
+                    } else level.setBlock(pos, BlockRegister.HORSE_CRANK.get().defaultBlockState(), 3);
                 }
-                level.setBlock(pos, BlockRegister.HORSE_CRANK.get().defaultBlockState(), 3);
                 AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
                 EntityType<?> type = icy ? BuiltInRegistries.ENTITY_TYPE.get(CHPApi.id(IcyBetterHorses.NAMESPACE, "arabian_horse")) : EntityType.HORSE;
                 Horse horse = (Horse) type.create(level);
                 require(horse != null, "Released worker factory returned null");
-                horse.moveTo(pos.getX() + 3.0D, pos.getY(), pos.getZ() + 0.5D, 0, 0);
+                double angle = (i - 2) * Math.PI / 2;
+                horse.moveTo(pos.getX() + 0.5 + (i < 2 ? 2.5 : 4.5 * Math.cos(angle)),
+                        pos.getY(), pos.getZ() + 0.5 + (i < 2 ? 0 : 4.5 * Math.sin(angle)), 0, 0);
                 horse.setTamed(true);
-                horse.setNoAi(i == 1);
+                horse.setNoAi(i % 2 == 1);
                 require(level.addFreshEntity(horse), "Could not register real worker");
-                horse.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(level, pos), false);
-                crank.engine().setRedstoneMode(RedstoneMode.IGNORE);
-                crank.engine().attachWorker(horse, WorkerResolver.resolve(horse));
+                crank.setRedstoneMode(RedstoneMode.IGNORE);
+                var arm = i < 2 ? crank.engine() : crank.nearestVacantArm(horse);
+                require(arm != null, "Gin sweep unavailable " + i);
+                if (i == 3 || i == 4) {
+                    ItemStack item = new ItemStack(i == 3 ? BlockRegister.HARNESS.get() : BlockRegister.YOKE.get());
+                    var attachment = AttachmentProfileRegistry.resolve(item).orElseThrow();
+                    arm.attachWorker(horse, WorkerResolver.resolve(horse, arm.machinePolicy().id().toString()), attachment, item);
+                } else {
+                    horse.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(level, pos), false);
+                    arm.attachWorker(horse, WorkerResolver.resolve(horse, arm.machinePolicy().id().toString()));
+                }
                 WORKERS[i] = horse.getUUID();
-                IDENTITIES[i] = crank.engine().crankInstanceUuid();
+                IDENTITIES[i] = arm.crankInstanceUuid();
             }
         }
         initialized = true;
