@@ -53,9 +53,9 @@ public final class IcyRestartProbe {
     private static final BlockPos GIN = new BlockPos(2048 + 143, 70, 2048 + 8);
     private static final BlockPos C1 = new BlockPos(2048 + 8, 70, 2048 + 8);
     private static final BlockPos C2 = new BlockPos(2048 + 40, 70, 2048 + 8);
-    // Keep the optional Icy fixture unchanged; the vanilla case adds a four-worker
-    // Gin plus the same two independent single-worker controls.
-    private static final BlockPos[] CRANKS = (Boolean.getBoolean("createhorsepower.icyExpected") || DRAGN || TIERS)
+    // Vanilla and DragN exercise the shared four-worker Gin and two independent
+    // cranks. Icy and Tiers retain their separate single-worker acceptance.
+    private static final BlockPos[] CRANKS = (Boolean.getBoolean("createhorsepower.icyExpected") || TIERS)
             ? new BlockPos[]{C1, C2} : new BlockPos[]{C1, C2, GIN, GIN, GIN, GIN};
     private static final UUID[] WORKERS = new UUID[CRANKS.length];
     private static final UUID[] IDENTITIES = new UUID[CRANKS.length];
@@ -530,7 +530,7 @@ public final class IcyRestartProbe {
                 }
                 AbstractHorseCrankBlockEntity crank = requireCrank(level, i);
                 EntityType<?> type = DRAGN
-                        ? BuiltInRegistries.ENTITY_TYPE.get(CHPApi.id("dragnlivestock", i == 0 ? "o_horse" : "o_cow"))
+                        ? BuiltInRegistries.ENTITY_TYPE.get(CHPApi.id("dragnlivestock", i % 2 == 0 ? "o_horse" : "o_cow"))
                         : icy ? BuiltInRegistries.ENTITY_TYPE.get(CHPApi.id(IcyBetterHorses.NAMESPACE, "arabian_horse")) : EntityType.HORSE;
                 Mob horse = (Mob) type.create(level);
                 require(horse != null, "Released worker factory returned null");

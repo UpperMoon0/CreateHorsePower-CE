@@ -40,10 +40,14 @@ restart probe uses its own fresh world and unmodified DragN defaults. This is
 not a change to the modpack or a claim that client-dynamic coats are tested.
 
 The optional Jenkins actions also use the existing isolated two-JVM restart probe.
-For DragN the probe persists each real species; for Tiers it persists the high-tier
-receiver and checks actual network source output after chunk unload/reload and restart.
-The probe covers single-worker cranks; a source-only chunk unload with independently
-loaded receiver and mixed gin restart remain distinct acceptance conditions.
+For DragN the restart probe now exercises actual alternating O-Horses and O-Cows:
+two independent cranks and a four-worker mixed Gin with vanilla leash, harness,
+and yoke attachments. All six worker/arm identities, 17-crafter physical recipe,
+partial worker/chunk unloading, restored orbit, stress aggregation and independent
+detach are required in both phases. For Tiers the existing probe persists two
+single-worker cranks and high-tier receivers, checking actual network source output
+after chunk unload/reload and restart. A source-only chunk unload with independently
+loaded receiver remains a distinct acceptance condition.
 
 Native CI results must be recorded before declaring either combination accepted.
 No additional Minecraft/loader version is claimed.

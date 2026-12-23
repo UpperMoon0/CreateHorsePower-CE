@@ -34,6 +34,8 @@ public final class WelfareFatigueScenario {
         var horse = new Horse[1];
         var initialStress = new float[1];
         var food = new ItemStack(Items.WHEAT, 2);
+        var wetPos = new BlockPos[1];
+        var wetPrevious = new net.minecraft.world.level.block.state.BlockState[1];
         var sequence = h.startSequence();
         sequence.thenIdle(8).thenExecute(() -> {
             crank[0] = HorsePowerLifecycleGameScenarios.requireCrank(h, center);
@@ -100,6 +102,19 @@ public final class WelfareFatigueScenario {
                     horse[0].setHealth(horse[0].getMaxHealth());
                 }).thenWaitUntil(() -> h.assertTrue(crank[0].getGeneratedSpeed() != 0,
                         "Extinguished horse must resume"))
+                .thenExecute(() -> {
+                    wetPos[0] = horse[0].blockPosition();
+                    wetPrevious[0] = level.getBlockState(wetPos[0]);
+                    h.assertTrue(wetPrevious[0].isAir(), "Wet-worker fixture requires clear feet space");
+                    level.setBlock(wetPos[0], Blocks.WATER.defaultBlockState(), 3);
+                }).thenWaitUntil(() -> h.assertTrue(horse[0].isInWater()
+                        && crank[0].workerDetails(false).contains("unsafe: in water")
+                        && crank[0].getGeneratedSpeed() == 0
+                        && crank[0].engine().isAssignedWorker(horse[0].getUUID()),
+                        "Wet horse must retain attachment but stop generation"))
+                .thenExecute(() -> level.setBlock(wetPos[0], wetPrevious[0], 3))
+                .thenWaitUntil(() -> h.assertTrue(!horse[0].isInWater()
+                        && crank[0].getGeneratedSpeed() != 0, "Dry horse must resume"))
                 .thenExecute(() -> com.mojang.logging.LogUtils.getLogger().info("CHP_WELFARE_PASS {}", System.getenv("CHP_WELFARE_RUN")))
                 .thenSucceed();
     }

@@ -79,7 +79,7 @@ def main() -> int:
     (work / "server.properties").write_text("".join(f"{k}={v}\n" for k, v in settings.items()), encoding="utf-8")
     gradle_prefix = gradle_launcher(root)
     results = []
-    worker_count = 2 if args.icy == "true" or args.addon else 6
+    worker_count = 2 if args.icy == "true" or args.addon == "tiers" else 6
     print(f"Isolated restart world and evidence: {work}", flush=True)
     for phase in ["write", "read"]:
         command = [*gradle_prefix, f":{args.project}:runServer", f"-PicyCompatibilityTest={args.icy}", f"-PchpRestartPhase={phase}", f"-PchpRestartDirectory={work}", "--no-daemon", "--stacktrace", "--max-workers=2"]
@@ -98,7 +98,7 @@ def main() -> int:
             if result.get(addon) != ("true" if args.addon == addon else "false"):
                 raise RuntimeError(f"Optional runtime does not match requested fixture: {result}")
         for i in range(worker_count):
-            if args.addon == "dragn" and result.get(f"worker.{i}.type") != ("dragnlivestock:o_horse" if i == 0 else "dragnlivestock:o_cow"):
+            if args.addon == "dragn" and result.get(f"worker.{i}.type") != ("dragnlivestock:o_horse" if i % 2 == 0 else "dragnlivestock:o_cow"):
                 raise RuntimeError(f"Unexpected DragN runtime species: {result}")
             if args.addon == "tiers" and (abs(float(result.get(f"worker.{i}.receiverRpm", "0"))) <= 0.01 or float(result.get(f"worker.{i}.capacity", "0")) <= 0):
                 raise RuntimeError(f"No actual tiered receiver recovery evidence: {result}")
