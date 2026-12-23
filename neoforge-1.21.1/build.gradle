@@ -82,6 +82,11 @@ neoForge {
     runs {
         client {
             client()
+            if (providers.gradleProperty('chpPonderRunDir').isPresent()) {
+                gameDirectory = project.file(providers.gradleProperty('chpPonderRunDir').get())
+                programArgument '--quickPlaySingleplayer'
+                programArgument 'probe-world'
+            }
 
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id

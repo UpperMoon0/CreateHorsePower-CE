@@ -66,6 +66,10 @@ minecraft {
         }
 
         client {
+            if (providers.gradleProperty('chpPonderRunDir').isPresent()) {
+                workingDirectory project.file(providers.gradleProperty('chpPonderRunDir').get())
+                args '--quickPlaySingleplayer', 'probe-world'
+            }
             property 'forge.enabledGameTestNamespaces', mod_id
         }
 

@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Launch actual graphical Ponder playback using a copied, completed test world."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+from run_restart_probe import gradle_launcher, run
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--project", choices=["forge-1.20.1", "neoforge-1.21.1"], required=True)
+    parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=600)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    evidence = (root / args.project / "build/restart-evidence").resolve()
+    fixture = args.fixture.resolve()
+    if fixture.parent != evidence or not (fixture / ".chp-isolated-restart-probe").is_file():
+        raise RuntimeError("Only an isolated restart fixture of this repository may be copied")
+    summary = json.loads((fixture / "restart-summary.json").read_text(encoding="utf-8"))
+    if any(summary.get(k) != v for k, v in {"project": args.project, "icy": "false", "addon": None, "status": "PASS"}.items()):
+        raise RuntimeError("Expected successful vanilla dedicated restart evidence")
+    output_root = root / args.project / "build/ponder-evidence"
+    output_root.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="client-", dir=output_root)).resolve()
+    (work / ".chp-isolated-ponder-probe").write_text("isolated Ponder playback\n", encoding="utf-8")
+    shutil.copytree(fixture / "probe-world", work / "saves/probe-world", ignore=shutil.ignore_patterns("session.lock"))
+    (work / "options.txt").write_text("renderDistance:4\nsimulationDistance:4\nmaxFps:30\npauseOnLostFocus:false\n", encoding="utf-8")
+    log = work / "client-console.log"
+    print(f"Isolated Ponder client evidence: {work}", flush=True)
+    os.environ["CHP_PONDER_PLAYBACK"] = "true"
+    os.environ["CHP_PONDER_AUTOMATED"] = "true"
+    run([*gradle_launcher(root), f":{args.project}:runClient", f"-PchpPonderRunDir={work}",
+         "--no-daemon", "--stacktrace", "--max-workers=2"], root, log, args.timeout)
+    latest = (work / "logs/latest.log").read_text(encoding="utf-8", errors="replace")
+    for component in ("horse_crank", "horse_gin"):
+        screenshot = work / "chp-ponder-evidence" / f"{component}.png"
+        if f"CHP_PONDER_PLAYBACK_PASS createhorsepower:{component}" not in latest or not screenshot.is_file():
+            raise RuntimeError(f"Missing real playback/screenshot evidence: {component}")
+        if screenshot.stat().st_size <= 100 or screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            raise RuntimeError(f"Invalid framebuffer evidence: {component}")
+    if "CHP_PONDER_PLAYBACK_SUITE_PASS" not in latest:
+        raise RuntimeError("Ponder suite did not finish")
+    print(f"CHP_PONDER_CLIENT_ACCEPTANCE PASS {args.project}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
