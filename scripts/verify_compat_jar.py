@@ -2,6 +2,7 @@
 """Verify compat hooks, models, recipes and machine resources in built CHP jars."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -67,7 +68,15 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
                     assert 6 <= min(u, end_u) and max(u, end_u) <= 10
     plugin = jar.read("kubejs.plugins.txt").decode().strip().replace(".", "/")
     assert f"{plugin}.class" in names
-    assert "net/steampn/createhorsepower/client/ponders/HorseCrankPonderPlugin.class" in names
+    # Packaging checks do not establish graphical playback; make sure the actual
+    # registration classes and NBT schematic required by both scenes survive.
+    for cls in ("client/ponders/HorseCrankPonderPlugin",
+                "client/ponders/HorseCrankBaseScene", "registry/PonderRegister"):
+        assert f"net/steampn/createhorsepower/{cls}.class" in names
+    schematic = gzip.decompress(jar.read(f"{assets}ponder/horse_crank/horse_crank_intro.nbt"))
+    assert schematic[0] == 10 and b"palette" in schematic and b"blocks" in schematic, (
+        "Missing or invalid Ponder schematic root compound")
+
     assert "net/steampn/createhorsepower/blocks/crank/AnimalPowerDisplay.class" in names
 
 
