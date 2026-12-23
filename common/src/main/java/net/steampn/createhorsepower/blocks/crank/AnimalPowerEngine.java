@@ -34,10 +34,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Loader-neutral animal-power behaviour for the current single-worker machine lifecycle.
- * Assignment persistence is structured so it can migrate forward, but multi-worker motion,
- * attachment and output aggregation are deliberately not claimed until those semantics exist.
- * Platform block entities delegate lifecycle + Create wiring to this class.
+ * Loader-neutral durable single-drive lifecycle. Each gin sweep composes one
+ * instance; machine policy owns geometry, output placement and recovery choices,
+ * while the host coordinates multiple drives and Create kinetic wiring.
  */
 public class AnimalPowerEngine {
     /** Bridges the engine to the hosting block entity / world. */
@@ -95,29 +94,36 @@ public class AnimalPowerEngine {
     private boolean workerEligible = false;
     private float traitRpm = 1;
     private float traitStress = 1;
+    private float traitEfficiency = 1;
+    private float traitWorkload = 1;
+    private MachineRules.WelfareReason welfareReason = MachineRules.WelfareReason.NONE;
+    private float fatigueStress = 1;
     private MachineRules appliedRules;
 
     public String details() {
         String state = resting() ? "rest " + restTicks : !workerResolved ? "unloaded"
+                : welfareReason != MachineRules.WelfareReason.NONE ? "unsafe: " + welfareReason.description
                 : scriptVetoed ? "vetoed" : !workerEligible ? "ineligible" : !hasValidWorkingBlocks ? "invalid path"
                 : isWorking ? "working" : "idle";
-        return String.format(java.util.Locale.ROOT, "%s [%s] RPM ×%.2f SU ×%.2f", cachedWorkerName, state, traitRpm, traitStress);
+        return String.format(java.util.Locale.ROOT, "%s [%s] RPM ×%.2f SU ×%.2f efficiency ×%.2f workload ×%.2f fatigue SU ×%.2f",
+                cachedWorkerName, state, traitRpm, traitStress, traitEfficiency, traitWorkload, fatigueStress);
     }
     private int workTicks;
     private int restTicks;
 
-    private MachineRules rules() { return MachineRules.forMachine(machinePolicy.gin()); }
+    private MachineRules rules() { return machinePolicy.rules(); }
     public boolean resting() { return rules().shift() > 0 && restTicks > 0; }
+    public boolean canFeed() { return workerResolved && resting() && rules().feed() > 0; }
     public boolean feed() {
-        if (!resting() || rules().feed() == 0) return false;
-        restTicks = Math.max(0, restTicks - rules().feed());
+        if (!canFeed()) return false;
+        restTicks = new WorkerFatigue(workTicks, restTicks).feed(rules().feed()).rest();
         host.markDirty();
         host.syncToClient();
         return true;
     }
 
     public float outputStress() {
-        return generatedSpeed() == 0 ? 0 : effectiveBaseStress * pathStressModifier * rules().torque();
+        return generatedSpeed() == 0 ? 0 : effectiveBaseStress * pathStressModifier * rules().torque() * fatigueStress;
     }
     private boolean isWorking = false;
     private boolean scriptVetoed = false;
@@ -188,19 +194,7 @@ public class AnimalPowerEngine {
     }
 
     public static BlockPos[] generateOffsetsForRadius(float radius) {
-        List<BlockPos> offsets = new java.util.ArrayList<>();
-        int rInt = (int) Math.ceil(radius + 1.0f);
-        double minSq = Math.max(0.5, (radius - 0.75) * (radius - 0.75));
-        double maxSq = (radius + 0.75) * (radius + 0.75);
-        for (int z = -rInt; z <= rInt; z++) {
-            for (int x = -rInt; x <= rInt; x++) {
-                double distSq = x * x + z * z;
-                if (distSq >= minSq && distSq <= maxSq) {
-                    offsets.add(new BlockPos(x, -1, z));
-                }
-            }
-        }
-        return offsets.toArray(new BlockPos[0]);
+        return net.steampn.createhorsepower.content.path.MachineWorkArea.ringOffsets(radius);
     }
 
     @Nullable
@@ -269,6 +263,7 @@ public class AnimalPowerEngine {
         return host.hasWorkerProperty()
                 && workerResolved
                 && workerEligible && !resting()
+                && welfareReason == MachineRules.WelfareReason.NONE
                 && (cachedWorkerMob == null || rules().safe(cachedWorkerMob))
                 && (cachedWorkerMob == null || (
                         net.steampn.createhorsepower.compat.IcyBetterHorses.canWork(cachedWorkerMob)
@@ -283,7 +278,7 @@ public class AnimalPowerEngine {
         if (!isWorking || !canPhysicallyWork()) {
             return 0.0F;
         }
-        return effectiveBaseRpm * rpmModifier * generationDirection * (machinePolicy.gin() ? 1 : rules().speed());
+        return effectiveBaseRpm * rpmModifier * generationDirection * machinePolicy.individualSpeedMultiplier();
     }
 
     public float addedStressCapacity() {
@@ -311,6 +306,8 @@ public class AnimalPowerEngine {
             tooltip.add(Component.translatable("tooltip.createhorsepower.goggles.status.stopped_redstone").withStyle(ChatFormatting.RED));
         } else if (!workerResolved) {
             tooltip.add(Component.translatable("tooltip.createhorsepower.goggles.status.worker_unloaded").withStyle(ChatFormatting.YELLOW));
+        } else if (welfareReason != MachineRules.WelfareReason.NONE) {
+            tooltip.add(Component.literal("Worker unsafe: " + welfareReason.description).withStyle(ChatFormatting.RED));
         } else if (!workerEligible) {
             tooltip.add(Component.translatable("tooltip.createhorsepower.goggles.status.worker_ineligible").withStyle(ChatFormatting.RED));
         } else if (!hasValidWorkingBlocks) {
@@ -450,6 +447,10 @@ public class AnimalPowerEngine {
         compound.putFloat("AttachmentOutputMultiplier", attachmentOutputMultiplier);
         compound.putFloat("TraitRPM", traitRpm);
         compound.putFloat("TraitStress", traitStress);
+        compound.putFloat("TraitEfficiency", traitEfficiency);
+        compound.putFloat("TraitWorkload", traitWorkload);
+        compound.putFloat("FatigueStress", fatigueStress);
+        compound.putString("WelfareReason", welfareReason.name());
         compound.putInt("WorkTicks", workTicks);
         compound.putInt("RestTicks", restTicks);
         compound.putUUID("CrankInstanceUUID", crankInstanceUuid);
@@ -575,6 +576,14 @@ public class AnimalPowerEngine {
         }
         traitRpm = compound.contains("TraitRPM") ? compound.getFloat("TraitRPM") : 1;
         traitStress = compound.contains("TraitStress") ? compound.getFloat("TraitStress") : 1;
+        traitEfficiency = boundedFactor(compound, "TraitEfficiency", 8);
+        traitWorkload = boundedFactor(compound, "TraitWorkload", 8);
+        fatigueStress = boundedFactor(compound, "FatigueStress", 1);
+        try {
+            welfareReason = MachineRules.WelfareReason.valueOf(compound.getString("WelfareReason"));
+        } catch (IllegalArgumentException ignored) {
+            welfareReason = MachineRules.WelfareReason.NONE;
+        }
         workTicks = Math.max(0, compound.getInt("WorkTicks"));
         restTicks = Math.max(0, compound.getInt("RestTicks"));
         boolean readAssignments = assignments.read(compound);
@@ -713,7 +722,13 @@ public class AnimalPowerEngine {
         }
     }
 
+    private static float boundedFactor(CompoundTag tag, String key, float maximum) {
+        float value = tag.contains(key) ? tag.getFloat(key) : 1;
+        return Float.isFinite(value) && value >= 0 && value <= maximum ? value : 1;
+    }
+
     private void applyProfile(Mob worker, WorkerResolver.ResolvedWorker profile) {
+        traitRpm = traitStress = traitEfficiency = traitWorkload = 1;
         // The supplied profile already describes this attachment. Re-resolve only on
         // an actual datapack change or the normal periodic refresh.
         appliedRules = rules();
@@ -731,19 +746,19 @@ public class AnimalPowerEngine {
         this.workerEligible = true;
         this.effectiveBaseRpm = profile.effectiveRpm() * attachmentOutputMultiplier;
         this.effectiveBaseStress = profile.effectiveStressCapacity() * attachmentOutputMultiplier;
-        this.workerRadius = machinePolicy.gin() ? rules().radius()
-                : Math.min(profile.baseStats().movementRadius(), attachmentRadiusLimit);
+        this.workerRadius = machinePolicy.workingRadius(profile.baseStats().movementRadius(), attachmentRadiusLimit);
         this.effectiveBaseRpm *= Math.max(0, 1 + profile.healthBonusPercent() * rules().healthToRpm() / 100);
         this.effectiveBaseStress *= Math.max(0, 1 + profile.speedBonusPercent() * rules().speedToStress() / 100);
-        traitRpm = traitStress = 1;
         for (var trait : rules().traits()) {
             double value = CHPApi.config().attribute(worker, trait.id());
             traitRpm = Math.min(8, traitRpm * trait.factor(value, trait.rpm()));
             traitStress = Math.min(8, traitStress * trait.factor(value, trait.stress()));
+            traitEfficiency = Math.min(8, traitEfficiency * trait.factor(value, trait.efficiency()));
+            traitWorkload = Math.min(8, traitWorkload * trait.factor(value, trait.workload()));
         }
-        effectiveBaseRpm *= traitRpm;
-        effectiveBaseStress *= traitStress;
-        if (traitRpm == 0 || traitStress == 0) workerEligible = false;
+        effectiveBaseRpm *= traitRpm * traitEfficiency;
+        effectiveBaseStress *= traitStress * traitEfficiency;
+        if (traitRpm == 0 || traitStress == 0 || traitEfficiency == 0 || traitWorkload == 0) workerEligible = false;
         this.speedBonusPercent = profile.speedBonusPercent();
         this.healthBonusPercent = profile.healthBonusPercent();
         this.cachedWorkerName = worker.getName().getString();
@@ -780,7 +795,7 @@ public class AnimalPowerEngine {
             CHPApi.scripts().fireWorkerDetached(worker, host.pos(), level);
         }
         clearWorkerReferences();
-        if (machinePolicy.gin()) {
+        if (machinePolicy.refreshAfterDetach()) {
             host.markDirty();
             host.refreshKinetic();
             host.syncToClient();
@@ -924,6 +939,8 @@ public class AnimalPowerEngine {
 
     private void clearWorkerReferences() {
         workTicks = restTicks = 0;
+        traitRpm = traitStress = traitEfficiency = traitWorkload = fatigueStress = 1;
+        welfareReason = MachineRules.WelfareReason.NONE;
         restoreWorkerAi();
 
         // Permanent detach/removal: if the old worker was unavailable, its
@@ -1018,18 +1035,17 @@ public class AnimalPowerEngine {
             lastPathCheckTick = -1;
             host.refreshKinetic();
         }
-        if (rules().shift() == 0) {
-            workTicks = restTicks = 0;
-        } else if (workerUuid != null) {
-            if (restTicks > 0) restTicks--;
-            else if (isWorking && ++workTicks >= rules().shift()) {
-                restTicks = rules().rest();
-                workTicks = 0;
-            } else if (!isWorking && workTicks > 0) workTicks--;
-            host.markDirty();
-        }
-        // 1. Reconcile attachment lifecycle
+        // Reconcile first: a loaded machine does not imply its worker is loaded.
         reconcileWorker();
+        var nextWelfare = cachedWorkerMob != null && workerResolved
+                ? rules().welfare(cachedWorkerMob) : MachineRules.WelfareReason.NONE;
+        if (nextWelfare != welfareReason) {
+            welfareReason = nextWelfare;
+            host.markDirty();
+            host.syncToClient();
+            CHPDiagnostics.event("worker_welfare_changed", level, host.pos(), crankInstanceUuid,
+                    cachedWorkerMob, "reason=" + welfareReason.name());
+        }
 
         // 2. Update path state on interval
         int interval = CHPApi.config().checkIntervalTicks();
@@ -1117,6 +1133,26 @@ public class AnimalPowerEngine {
                 host.refreshKinetic();
                 host.syncToClient();
             }
+        }
+        tickFatigue();
+    }
+
+    private void tickFatigue() {
+        int shift = WorkerFatigue.shiftLimit(rules().shift(), traitWorkload);
+        boolean loaded = workerResolved && cachedWorkerMob != null;
+        WorkerFatigue prior = new WorkerFatigue(workTicks, restTicks);
+        WorkerFatigue next = prior.tick(shift, rules().rest(), loaded, isWorking && canPhysicallyWork());
+        workTicks = next.work();
+        restTicks = next.rest();
+        float nextStress = next.stressFactor(shift, rules().fatigueStart(), rules().fatigueMinStress());
+        boolean changed = Float.compare(fatigueStress, nextStress) != 0;
+        fatigueStress = nextStress;
+        if (!prior.equals(next) || changed) host.markDirty();
+        boolean startedRest = prior.rest() == 0 && restTicks > 0;
+        if (startedRest && isWorking) stopWorking();
+        if (changed || startedRest || (prior.rest() > 0 && restTicks == 0)) {
+            host.refreshKinetic();
+            host.syncToClient();
         }
     }
 
@@ -1304,7 +1340,7 @@ public class AnimalPowerEngine {
         }
 
         // Never adopt a neighbouring sweep's worker when our own chunk unloads.
-        if (machinePolicy.gin()) return null;
+        if (!machinePolicy.allowsNearbyRecovery()) return null;
         long gameTime = level.getGameTime();
         if (gameTime < nextFallbackWorkerSearchTick) {
             return null;
@@ -1388,7 +1424,7 @@ public class AnimalPowerEngine {
             BlockPos checkPos = lastKnownWorkerPos != null ? lastKnownWorkerPos : host.pos();
             if (canInspectMissingWorker(level, checkPos)) {
                 missingWorkerTicks++;
-                boolean attachmentPresent = !machinePolicy.gin() && CHPUtils.hasAttachedWorker(level, host.pos());
+                boolean attachmentPresent = machinePolicy.allowsNearbyRecovery() && CHPUtils.hasAttachedWorker(level, host.pos());
                 if (shouldDetachMissingWorker(true, attachmentPresent, missingWorkerTicks)) {
                     detachWorker(true);
                     return;
@@ -1442,7 +1478,7 @@ public class AnimalPowerEngine {
 
     private BlockPos[] offsetsForRadius(float radius) {
         if (cachedOffsets == null || cachedOffsetsRadius != radius) {
-            cachedOffsets = generateOffsetsForRadius(radius);
+            cachedOffsets = machinePolicy.workArea().offsets(radius);
             cachedOffsetsRadius = radius;
         }
         return cachedOffsets;
@@ -1635,5 +1671,9 @@ public class AnimalPowerEngine {
             nextMovementRetryTick = 0;
         }
         WorkerActivityControl.clearHorizontalVelocity(mob);
+        // A failed step, fuel debit, zero RPM, or idle reservation never wears equipment.
+        if (isWorking && WorkerAttachmentControl.wearAfterSuccessfulWork(mob, pos, crankInstanceUuid)) {
+            detachWorker(false);
+        }
     }
 }

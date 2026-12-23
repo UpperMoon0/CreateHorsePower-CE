@@ -81,6 +81,8 @@ For example, this gin requires two workers, reduces each additional contribution
 | `min_health` | 0 | Minimum remaining fraction of max health, 0â€“1. |
 | `avoid_fire`, `require_dry` | false | Stop burning workers or workers in water. Physical path and compatibility restrictions still apply. |
 | `work_ticks` | 0 | Zero disables shifts. Maximum 10,000,000 ticks. Each active tick adds one. Idle time recovers one per loaded tick. |
+| `fatigue_start` | 0.5 | Fraction of the trait-adjusted shift where optional capacity fatigue begins (0–0.99). |
+| `fatigue_min_stress` | 1 | Capacity multiplier at the end of the shift, 0.01–1. One disables the curve; RPM does not change. |
 | `rest_ticks` | 1200 | Mandatory break at the limit, 1â€“10,000,000 loaded ticks. Shift state belongs to the attachment and resets on detachment. |
 | `food`, `feed_ticks` | minecraft:wheat, 0 | Right-click the hub with that item to reduce the first resting slot's break by up to 10,000,000 ticks. Zero disables feeding. Use a distinct item from tools or attachments. |
 | `speed_to_stress`, `health_to_rpm` | 0 | Cross-scale the existing worker speed and health bonuses, âˆ’4 through 4. Negative effective output clamps to zero. |
@@ -90,6 +92,24 @@ For example, this gin requires two workers, reduces each additional contribution
 For gin output, rank active positive contributions in physical slot order, starting at zero. Each adds `worker SU Ã— path modifier Ã— stress Ã— slot weight Ã— retention^rank`. Two 400 SU workers on a neutral track give 2,000 SU by default or 1,800 SU with retention 0.8. Four identical 400 SU workers give 4,000 SU at the same RPM as one crank. This equals ten identical cranks in stress capacity. Create receives combined SU divided by absolute generated RPM as its capacity coefficient. Zero RPM contributes zero power.
 
 **Attribute mappings.** Supply an attribute registry ID and optionally `reference` (default 1, 0.00001â€“1,000,000), `rpm` and `stress` slopes (default 0, âˆ’8â€“8), `min` (0.25, range 0â€“1), `max` (2, range 1â€“8) and `required` (false). Each channel multiplies by the clamped value of `1 + slope Ã— (value / reference âˆ’ 1)`. Factors compound in list order with an 8Ã— ceiling. A missing optional attribute contributes 1. A missing required attribute prevents work. The factors shown beside each worker describe these mappings. Existing speed and health scaling runs first. The output script receives the adjusted values.
+
+Additional trait slopes `efficiency` and `workload` default to zero:
+efficiency multiplies both base RPM and SU before the existing output-calculation script hook;
+workload scales the mandatory shift limit (clamped from one to 10,000,000 ticks).
+Each factor is reported independently from physical-path efficiency. The optional stress
+fatigue curve is applied after the script-adjusted output, at 1% capacity resolution, and
+requires nonzero `work_ticks` and `fatigue_min_stress < 1`. It does not change RPM, path
+efficiency, or the default comparator policy. Work counts actual completed working ticks;
+an idle resolved worker recovers one tick, a resolved resting worker counts down the
+mandatory break, and an unresolved worker freezes its counters (no wall-clock catch-up).
+Feeding applies only to a resolved resting worker. Existing KubeJS output and work
+transition hooks continue to run; no additional fatigue-specific script event is provided.
+
+Welfare stops expose the exact enabled failing condition (low health, burning or in water).
+These rules are opt-in. Sleeping/sitting, freezing, biome/weather constraints and
+mod-specific AI panic predicates are not added here: the existing Icy/Bionics contracts
+and physical-path rules remain authoritative for those integrations; additional conditions
+require exact supported dependency contracts and dedicated fixtures.
 
 **Comparator modes.** Efficiency retains the existing 10 at 100% for a working track and zero when stopped. Workers counts reserved slots including unloaded ones. Working gives 15 for nonzero generation. RPM rounds absolute output and saturates at 15. Rest gives 15 during any mandatory break. The Display Link source combines machine type, occupancy, RPM, SU, efficiency, redstone mode and per-worker state.
 
@@ -112,4 +132,23 @@ The overhead axle follows the [Lincolnshire gin description](https://heritage-ex
 Implementation references include [MC-Modding-Src](https://github.com/UpperMoon0/MC-Modding-Src/tree/2474fa0c367e1393f805dc6157dae207626e9387) under each version's `net/minecraft/world/entity/decoration/LeashFenceKnotEntity.java`, Create's [1.20.1 generator](https://github.com/Creators-of-Create/Create/blob/mc1.20.1/dev/src/main/java/com/simibubi/create/content/kinetics/base/GeneratingKineticBlockEntity.java) and [1.21.1 Display Link sources](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/AllDisplaySources.java), and [Dragn's entity registrations](https://github.com/DragN0007/Overhauled-Livestock-1.20.1/blob/master/src/main/java/com/dragn0007/dragnlivestock/entities/EntityTypes.java).
 
 
-The matrix test uses Create’s [Forge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.20.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java) and [NeoForge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java). The two recipe formats follow the crushing wheel examples bundled with Create 6.0.8-289 and 6.0.9-215. The renderer separates Create’s [kinetic spindle](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/base/KineticBlockEntityRenderer.java) from the animal-driven sweep assembly.
+The matrix test uses Create’s [Forge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.20.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java) and [NeoForge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java). The original 1.3.0 fixtures followed the crushing wheel examples bundled with Create 6.0.8-289 and 6.0.9-215. The current build baseline uses stable Create 6.0.8-289 (Forge) and 6.0.10-280 (NeoForge); see [the exact NeoForge source](https://github.com/Creators-of-Create/Create/tree/ac0c444d9828da3453ae8cc65338e8de063286fb). The renderer separates Create’s [kinetic spindle](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/base/KineticBlockEntityRenderer.java) from the animal-driven sweep assembly.
+
+### Isolated native welfare acceptance
+
+Run the dedicated GameTest in a fresh development checkout/process (not on a live
+world and not alongside the regular GameTest suite):
+
+```sh
+./gradlew :forge-1.20.1:runGameTestServer -PchpWelfareTest=true
+./gradlew :neoforge-1.21.1:runGameTestServer -PchpWelfareTest=true
+```
+
+The opt-in run uses a separate GameTest namespace and static fixture resources,
+not an in-process change to the globally visible datapack rules. It creates a
+real horse and crank on a supported path; checks the four trait channels,
+low-health stop/diagnostic/resume, extended working shift, reduced stress with
+non-zero RPM, mandatory rest without detachment, exact feed consumption, and
+recovery. It fails immediately when the fixture rules are missing. The build
+rejects release packaging/publication with the fixture flag; clean the test
+checkout before other builds.

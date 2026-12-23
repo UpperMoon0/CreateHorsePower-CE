@@ -1,0 +1,172 @@
+package net.steampn.createhorsepower.blocks.crank;
+
+import net.minecraft.world.entity.Mob;
+import net.steampn.createhorsepower.content.machine.AnimalPowerMachinePolicy;
+
+/**
+ * Coordinates the existing single-drive crank and four-drive gin.
+ * This owns machine-level motion and generation only; each drive still owns
+ * its UUID, attachment, AI state, persistence, and local work transitions.
+ */
+abstract class MachineTeamPolicy {
+    final AnimalPowerMachinePolicy policy;
+    final HorseCrankEngine[] arms;
+
+    private MachineTeamPolicy(AnimalPowerMachinePolicy policy, HorseCrankEngine[] arms) {
+        this.policy = policy;
+        this.arms = arms;
+    }
+
+    static MachineTeamPolicy create(AnimalPowerMachinePolicy policy, HorseCrankEngine[] arms) {
+        return policy.teamMotion() ? new Gin(policy, arms) : new Crank(policy, arms);
+    }
+
+    String structureProblem() { return ""; }
+    void rulesChanged() {}
+
+    double align(AnimalPowerEngine arm, double current, double delta) { return delta; }
+
+    HorseCrankEngine nearestVacant(AbstractHorseCrankBlockEntity host, Mob mob) {
+        return host.vacantArm();
+    }
+
+    abstract void tick(AbstractHorseCrankBlockEntity host);
+    abstract float generatedSpeed();
+    abstract float capacityCoefficient(AbstractHorseCrankBlockEntity host);
+
+    static float teamRpm(float[] speeds, int minimum, float multiplier) {
+        int running = 0;
+        float slowest = Float.POSITIVE_INFINITY;
+        float direction = 1;
+        for (float rpm : speeds) {
+            if (rpm == 0) continue;
+            if (running++ == 0) direction = Math.signum(rpm);
+            slowest = Math.min(slowest, Math.abs(rpm));
+        }
+        return running >= minimum ? direction * slowest * multiplier : 0;
+    }
+
+    static float aggregateCapacity(float speed, float[] stress, MachineRules rules) {
+        if (speed == 0) return 0;
+        float total = 0;
+        int rank = 0;
+        for (int i = 0; i < stress.length; i++)
+            if (stress[i] > 0) total += stress[i] * rules.weight(i, rank++);
+        return total / Math.abs(speed);
+    }
+
+    float totalCapacity(float speed) {
+        float[] stress = new float[arms.length];
+        for (int i = 0; i < arms.length; i++) stress[i] = arms[i].outputStress();
+        return aggregateCapacity(speed, stress, policy.rules());
+    }
+
+    private static final class Crank extends MachineTeamPolicy {
+        Crank(AnimalPowerMachinePolicy policy, HorseCrankEngine[] arms) { super(policy, arms); }
+        @Override void tick(AbstractHorseCrankBlockEntity host) { arms[0].afterHostTick(); }
+        @Override float generatedSpeed() { return arms[0].generatedSpeed(); }
+        @Override float capacityCoefficient(AbstractHorseCrankBlockEntity host) {
+            return arms[0].addedStressCapacity();
+        }
+    }
+
+    private static final class Gin extends MachineTeamPolicy {
+        private String structureProblem = "";
+        private int nextInspection;
+        private double teamStep;
+        private double phase = Double.NaN;
+
+        Gin(AnimalPowerMachinePolicy policy, HorseCrankEngine[] arms) { super(policy, arms); }
+
+        @Override String structureProblem() { return structureProblem; }
+        @Override void rulesChanged() { nextInspection = 0; }
+
+        @Override HorseCrankEngine nearestVacant(AbstractHorseCrankBlockEntity host, Mob mob) {
+            HorseCrankEngine best = host.vacantArm();
+            if (best == null) return null;
+            var pos = host.pos();
+            double angle = Math.atan2(mob.getZ() - pos.getZ() - .5, mob.getX() - pos.getX() - .5);
+            for (int i = 0; i < arms.length; i++) {
+                var anchor = arms[i].getLoadedWorkerForDiagnostics();
+                if (anchor == null) continue;
+                double base = Math.atan2(anchor.getZ() - pos.getZ() - .5,
+                        anchor.getX() - pos.getX() - .5) - i * Math.PI / 2;
+                double min = Double.MAX_VALUE;
+                for (int j = 0; j < arms.length; j++) if (arms[j].getWorkerUuid() == null) {
+                    double error = Math.abs(WorkerOrbitMovement.normalizeAngle(angle - base - j * Math.PI / 2));
+                    if (error < min) { min = error; best = arms[j]; }
+                }
+                break;
+            }
+            return best;
+        }
+
+        @Override double align(AnimalPowerEngine arm, double current, double delta) {
+            if (!Double.isFinite(phase)) return delta;
+            for (int i = 0; i < arms.length; i++) if (arms[i] == arm) {
+                double error = WorkerOrbitMovement.normalizeAngle(phase + i * Math.PI / 2 - current);
+                // Approach a sweep gradually, without skipping physical clearance checks.
+                double correction = Math.max(-0.5, Math.min(0.5, error * 2));
+                double step = Double.isFinite(teamStep) ? teamStep : Math.abs(delta);
+                return Math.copySign(step, delta) + step * correction;
+            }
+            return delta;
+        }
+
+        private int prepare(AbstractHorseCrankBlockEntity host) {
+            if (host.occupied() == 0) {
+                nextInspection = 0;
+                structureProblem = "";
+            } else if (--nextInspection <= 0) {
+                nextInspection = 10;
+                String problem = policy.workArea().inspectStructure(host.level(), host.pos(), host.sweepRadius());
+                if (!structureProblem.equals(problem)) {
+                    structureProblem = problem;
+                    host.syncToClient();
+                }
+            }
+            int willing = 0;
+            for (int i = 0; i < arms.length; i++) {
+                if (arms[i].getWorkerUuid() != null && arms[i].prepareWork()) willing |= 1 << i;
+            }
+            int minimum = policy.rules().minimum();
+            if (!structureProblem.isEmpty() || Integer.bitCount(willing) < minimum) return 0;
+            // Fire veto hooks before moving any worker or consuming fuel.
+            for (int i = 0; i < arms.length; i++) {
+                if ((willing & (1 << i)) != 0 && !arms[i].allowStart()) willing &= ~(1 << i);
+            }
+            if (Integer.bitCount(willing) < minimum) return 0;
+            float direction = host.theoreticalSpeed();
+            if (direction == 0) direction = arms[Integer.numberOfTrailingZeros(willing)].direction();
+            teamStep = Double.POSITIVE_INFINITY;
+            phase = Double.NaN;
+            for (int i = 0; i < arms.length; i++) {
+                if ((willing & (1 << i)) == 0) continue;
+                var arm = arms[i];
+                arm.adoptDirection(direction);
+                teamStep = Math.min(teamStep, arm.walkingStep());
+                if (!Double.isFinite(phase) && arm.isWorking()) phase = arm.orbitAngle() - i * Math.PI / 2;
+            }
+            return willing;
+        }
+
+        @Override void tick(AbstractHorseCrankBlockEntity host) {
+            int mask = prepare(host);
+            for (int i = 0; i < arms.length; i++) {
+                if (arms[i].getWorkerUuid() != null) arms[i].finishWork((mask & (1 << i)) != 0);
+            }
+        }
+
+        @Override float generatedSpeed() {
+            float[] speeds = new float[arms.length];
+            for (int i = 0; i < arms.length; i++) speeds[i] = arms[i].generatedSpeed();
+            return teamRpm(speeds, policy.rules().minimum(), policy.rules().speed());
+        }
+
+        @Override float capacityCoefficient(AbstractHorseCrankBlockEntity host) {
+            float capacity = totalCapacity(generatedSpeed());
+            host.setLastCapacityProvided(capacity);
+            return capacity;
+        }
+    }
+}

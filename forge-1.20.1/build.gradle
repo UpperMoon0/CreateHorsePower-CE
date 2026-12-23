@@ -77,6 +77,8 @@ minecraft {
                 property 'createhorsepower.restart.phase', providers.gradleProperty('chpRestartPhase').get()
                 property 'createhorsepower.restart.dir', project.file(providers.gradleProperty('chpRestartDirectory').get()).absolutePath
                 property 'createhorsepower.icyExpected', providers.gradleProperty('icyCompatibilityTest').getOrElse('false')
+                property 'createhorsepower.dragnExpected', providers.gradleProperty('dragnCompatibilityTest').getOrElse('false')
+                property 'createhorsepower.tiersExpected', providers.gradleProperty('tiersCompatibilityTest').getOrElse('false')
                 if (providers.gradleProperty('bionicsCompatibilityTest').getOrElse('false').toBoolean()) {
                     property 'createhorsepower.bionicsExpected', 'true'
                     property 'createhorsepower.bionicsRestartPhase', providers.gradleProperty('chpRestartPhase').get()
@@ -85,10 +87,17 @@ minecraft {
         }
 
         gameTestServer {
-            property 'forge.enabledGameTestNamespaces', providers.gradleProperty('bionicsCompatibilityTest').getOrElse('false').toBoolean()
+            if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
+                workingDirectory project.file("build/tiers-gametest")
+            }
+            property 'forge.enabledGameTestNamespaces', providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()
+                    ? 'createhorsepower_welfare'
+                    : providers.gradleProperty('bionicsCompatibilityTest').getOrElse('false').toBoolean()
                     ? 'createhorsepower_bionics'
-                    : (providers.gradleProperty('icyCompatibilityTest').getOrElse('false').toBoolean() ? 'createhorsepower_icy' : "${mod_id},minecraft,createhorsepower_icy")
+                    : (providers.gradleProperty('icyCompatibilityTest').getOrElse('false').toBoolean() ? 'createhorsepower_icy' : ((providers.gradleProperty('dragnCompatibilityTest').getOrElse('false').toBoolean() || providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) ? 'createhorsepower_integration' : "${mod_id},minecraft,createhorsepower_icy,createhorsepower_integration"))
             property 'createhorsepower.bionicsExpected', providers.gradleProperty('bionicsCompatibilityTest').getOrElse('false')
+            property 'createhorsepower.dragnExpected', providers.gradleProperty('dragnCompatibilityTest').getOrElse('false')
+            property 'createhorsepower.tiersExpected', providers.gradleProperty('tiersCompatibilityTest').getOrElse('false')
             property 'createhorsepower.icyExpected', providers.gradleProperty('icyCompatibilityTest').getOrElse('false')
         }
 
@@ -101,17 +110,32 @@ minecraft {
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
+// Opt-in native fixture only. Never package these override rules in a release jar.
+if (providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()) {
+    sourceSets.main.resources.srcDir rootProject.file('common/src/gametest/welfare')
+    tasks.matching { it.name == 'jar' || it.name == 'publish' || it.name.startsWith('publish') }.configureEach {
+        doFirst { throw new GradleException('Welfare fixture resources must not be packaged or published') }
+    }
+}
 
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doFirst {
+        if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
+            project.copy {
+                from rootProject.file('common/src/gametest/resources/chp_tiers_acceptance.js')
+                into project.file('build/tiers-gametest/kubejs/startup_scripts')
+            }
+        }
         project.copy {
             from rootProject.file('common/src/gametest/resources/gameteststructures')
-            into project.file('run/gameteststructures')
+            into project.file(providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()
+                    ? 'build/tiers-gametest/gameteststructures' : 'run/gameteststructures')
         }
     }
 }
 
 repositories {
+    maven { url = "https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/" }
     maven { url = "https://maven.latvian.dev/releases" }
     maven { url = "https://maven.architectury.dev/" }
 
@@ -146,6 +170,13 @@ repositories {
 }
 
 dependencies {
+    if (providers.gradleProperty('dragnCompatibilityTest').getOrElse('false').toBoolean()) {
+        runtimeOnly(fg.deobf("curse.maven:dragns-overhauled-livestock-1131669:10426185"))
+        runtimeOnly(fg.deobf("software.bernie.geckolib:geckolib-forge-1.20.1:4.4.4"))
+    }
+    if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
+        runtimeOnly(fg.deobf("curse.maven:create-tiers-1487875:10502421"))
+    }
     if (providers.gradleProperty('bionicsCompatibilityTest').getOrElse('false').toBoolean()) {
         def jar = project.file('build/bionics-runtime/createbionics-2.0.0.jar')
         // The selected Forge runtime task will fail dependency resolution if this
@@ -161,7 +192,7 @@ dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
     implementation(fg.deobf("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false })
-    if (providers.gradleProperty("chpKubeRuntime").getOrElse("false").toBoolean()) {
+    if ((providers.gradleProperty("chpKubeRuntime").getOrElse("false").toBoolean() || providers.gradleProperty("tiersCompatibilityTest").getOrElse("false").toBoolean())) {
         runtimeOnly(fg.deobf("dev.latvian.mods:kubejs-forge:2001.6.5-build.16") { transitive = false })
         runtimeOnly(fg.deobf("dev.latvian.mods:rhino-forge:2001.2.3-build.10") { transitive = false })
         runtimeOnly(fg.deobf("dev.architectury:architectury-forge:9.2.14") { transitive = false })
@@ -187,7 +218,7 @@ dependencies {
     // TFC is optional for users, but installed in dev runs for compatibility testing.
     // CurseMaven does not publish transitive metadata, so include TFC's required Patchouli dependency explicitly.
     runtimeOnly(fg.deobf("curse.maven:terrafirmacraft-302973:8762332")) // TFC 1.20.1-3.2.25
-    runtimeOnly(fg.deobf("vazkii.patchouli:Patchouli:1.20.1-81-FORGE"))
+    runtimeOnly(fg.deobf(providers.gradleProperty("dragnCompatibilityTest").getOrElse("false").toBoolean() ? "vazkii.patchouli:Patchouli:1.20.1-84.1-FORGE" : "vazkii.patchouli:Patchouli:1.20.1-81-FORGE"))
 
     // Shared behavioral tests run on every target
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'

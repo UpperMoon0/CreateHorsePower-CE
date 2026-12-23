@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.steampn.createhorsepower.platform.CHPApi;
+import net.steampn.createhorsepower.content.machine.AnimalPowerMachinePolicy;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -23,20 +24,21 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     // Each sweep has an independent persistent owner, backend, AI and recovery lifecycle.
     private final HorseCrankEngine[] arms;
     private final HorseCrankEngine engine;
+    private final AnimalPowerMachinePolicy policy;
+    private final MachineTeamPolicy team;
     private boolean updatingArms;
     private boolean kineticDirty;
     private boolean syncDirty;
     private String clientStatus;
     private String clientWorkers;
     private int lastSignal = -1;
-    private String structureProblem = "";
     private float syncedRadius = 4.5f;
     private float syncedOutput;
     private float syncedCapacity;
     private MachineRules lastRules;
 
     public float sweepRadius() {
-        return level != null && level.isClientSide() ? syncedRadius : MachineRules.gin().radius();
+        return level != null && level.isClientSide() ? syncedRadius : policy.rules().radius();
     }
 
     private final int[] clientIds = new int[4];
@@ -50,63 +52,12 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
                 && mob.getUUID().equals(arms[slot].getWorkerUuid()) ? mob : null;
     }
 
-    // The eight supports belong to the player. Never replace them or occupy the output socket.
-    private String checkGin() {
-        double clearance = sweepRadius() + .5;
-        int extent = (int) Math.ceil(clearance);
-        var cursor = new BlockPos.MutableBlockPos();
-        for (int x = -extent; x <= extent; x++) for (int z = -extent; z <= extent; z++) {
-            double dx = Math.max(0, Math.abs(x) - .5), dz = Math.max(0, Math.abs(z) - .5);
-            if (dx * dx + dz * dz >= clearance * clearance) continue;
-            cursor.setWithOffset(worldPosition, x, 3, z);
-            if (!level.hasChunkAt(cursor)) return "Waiting for sweep area";
-            if (!level.getBlockState(cursor).getCollisionShape(level, cursor).isEmpty()) return "Sweep obstructed";
-            if (Math.abs(x) <= 1 && Math.abs(z) <= 1 && (x != 0 || z != 0)) {
-                cursor.setWithOffset(worldPosition, x, -1, z);
-                if (!level.getBlockState(cursor).isFaceSturdy(level, cursor, net.minecraft.core.Direction.UP))
-                    return "Missing 3x3 foundation";
-            }
-            if (dx * dx + dz * dz < 2.56) for (int y = 0; y <= 2; y++) {
-                if (x == 0 && z == 0 && y == 0) continue;
-                cursor.setWithOffset(worldPosition, x, y, z);
-                if (!level.getBlockState(cursor).getCollisionShape(level, cursor).isEmpty()) return "Crown obstructed";
-            }
-        }
-        return "";
-    }
-
     public HorseCrankEngine nearestVacantArm(net.minecraft.world.entity.Mob mob) {
-        var best = vacantArm();
-        if (!isGin() || best == null) return best;
-        double angle = Math.atan2(mob.getZ() - worldPosition.getZ() - .5, mob.getX() - worldPosition.getX() - .5);
-        for (int i = 0; i < arms.length; i++) {
-            var anchor = arms[i].getLoadedWorkerForDiagnostics();
-            if (anchor == null) continue;
-            double base = Math.atan2(anchor.getZ() - worldPosition.getZ() - .5,
-                    anchor.getX() - worldPosition.getX() - .5) - i * Math.PI / 2;
-            double min = Double.MAX_VALUE;
-            for (int j = 0; j < arms.length; j++) if (arms[j].getWorkerUuid() == null) {
-                double error = Math.abs(WorkerOrbitMovement.normalizeAngle(angle - base - j * Math.PI / 2));
-                if (error < min) { min = error; best = arms[j]; }
-            }
-            break;
-        }
-        return best;
+        return team.nearestVacant(this, mob);
     }
-    private double teamStep;
-    private double phase = Double.NaN;
-
 
     @Override public double align(AnimalPowerEngine arm, double current, double delta) {
-        if (!isGin() || !Double.isFinite(phase)) return delta;
-        for (int i = 0; i < arms.length; i++) if (arms[i] == arm) {
-            double error = WorkerOrbitMovement.normalizeAngle(phase + i * Math.PI / 2 - current);
-            // Approach the sweep gradually. Never snap a mob through a wall or skip a floor check.
-            double correction = Math.max(-0.5, Math.min(0.5, error * 2));
-            double step = Double.isFinite(teamStep) ? teamStep : Math.abs(delta);
-            return Math.copySign(step, delta) + step * correction;
-        }
-        return delta;
+        return team.align(arm, current, delta);
     }
 
     public HorseCrankEngine closest(net.minecraft.world.entity.player.Player player) {
@@ -122,49 +73,6 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         return result;
     }
 
-    private int nextInspection;
-
-    private int prepareTeam() {
-        if (occupied() == 0) {
-            nextInspection = 0;
-            structureProblem = "";
-        }
-        else if (--nextInspection <= 0) {
-            nextInspection = 10;
-            String problem = checkGin();
-            if (!structureProblem.equals(problem)) {
-                structureProblem = problem;
-                syncToClient();
-            }
-        }
-        int willing = 0;
-        for (int i = 0; i < arms.length; i++) {
-            if (arms[i].getWorkerUuid() != null && arms[i].prepareWork()) willing |= 1 << i;
-        }
-        int minimum = MachineRules.gin().minimum();
-        if (!structureProblem.isEmpty() || Integer.bitCount(willing) < minimum) return 0;
-
-        // Fire veto hooks before moving any worker or consuming fuel. A retry cannot
-        // bypass missing supports, clearance, or a minimum team requirement.
-        for (int i = 0; i < arms.length; i++) {
-            if ((willing & (1 << i)) != 0 && !arms[i].allowStart()) willing &= ~(1 << i);
-        }
-        if (Integer.bitCount(willing) < minimum) return 0;
-
-        float direction = theoreticalSpeed();
-        if (direction == 0) direction = arms[Integer.numberOfTrailingZeros(willing)].direction();
-        teamStep = Double.POSITIVE_INFINITY;
-        phase = Double.NaN;
-        for (int i = 0; i < arms.length; i++) {
-            if ((willing & (1 << i)) == 0) continue;
-            var arm = arms[i];
-            arm.adoptDirection(direction);
-            teamStep = Math.min(teamStep, arm.walkingStep());
-            if (!Double.isFinite(phase) && arm.isWorking()) phase = arm.orbitAngle() - i * Math.PI / 2;
-        }
-        return willing;
-    }
-
     public boolean anyoneResting() {
         for (var arm : arms) if (arm.resting()) return true;
         return false;
@@ -173,14 +81,13 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public AbstractHorseCrankBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
-        boolean gin = state.is(net.steampn.createhorsepower.registry.BlockRegister.HORSE_GIN.get());
-        arms = new HorseCrankEngine[gin ? 4 : 1];
-        for (int i = 0; i < arms.length; i++) {
-            arms[i] = gin ? new HorseCrankEngine(this, CHPApi.config().defaultRedstoneMode(),
-                    net.steampn.createhorsepower.content.machine.AnimalPowerMachinePolicy.ginArm())
-                    : new HorseCrankEngine(this, CHPApi.config().defaultRedstoneMode());
-        }
+        policy = state.is(net.steampn.createhorsepower.registry.BlockRegister.HORSE_GIN.get())
+                ? AnimalPowerMachinePolicy.ginArm() : AnimalPowerMachinePolicy.horseCrank();
+        arms = new HorseCrankEngine[policy.physicalSlots()];
+        for (int i = 0; i < arms.length; i++)
+            arms[i] = new HorseCrankEngine(this, CHPApi.config().defaultRedstoneMode(), policy);
         engine = arms[0];
+        team = MachineTeamPolicy.create(policy, arms);
     }
 
     public boolean isGin() { return arms.length > 1; }
@@ -258,10 +165,10 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     }
 
     public boolean tryFeed(net.minecraft.world.item.ItemStack stack, net.minecraft.world.entity.player.Player player) {
-        var rules = MachineRules.forMachine(isGin());
+        var rules = policy.rules();
         if (rules.feed() == 0 || !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(rules.food())) return false;
         for (var arm : arms) {
-            if (!arm.resting()) continue;
+            if (!arm.canFeed()) continue;
             if (!player.level().isClientSide() && arm.feed() && !player.getAbilities().instabuild) stack.shrink(1);
             return true;
         }
@@ -280,20 +187,12 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public String statusLine() {
         return String.format(java.util.Locale.ROOT, "%s %d/%d | %.1f RPM | %.0f SU | %.0f%% | %s",
-                isGin() ? (structureProblem.isEmpty() ? "Gin" : "Gin - " + structureProblem) : "Crank", occupied(), MachineRules.forMachine(isGin()).slots(), getGeneratedSpeed(),
+                isGin() ? (team.structureProblem().isEmpty() ? "Gin" : "Gin - " + team.structureProblem()) : "Crank", occupied(), policy.rules().slots(), getGeneratedSpeed(),
                 Math.abs(getGeneratedSpeed()) * totalCapacity(), engine().getEfficiencyPercent(), getRedstoneMode().getSerializedName());
     }
 
     private float totalCapacity() {
-        float speed = Math.abs(getGeneratedSpeed());
-        if (speed == 0) return 0;
-        float total = 0;
-        int rank = 0;
-        for (int i = 0; i < arms.length; i++) {
-            float stress = arms[i].outputStress();
-            if (stress > 0) total += stress * MachineRules.forMachine(isGin()).weight(i, rank++);
-        }
-        return total / speed;
+        return team.totalCapacity(getGeneratedSpeed());
     }
 
     @Override
@@ -404,25 +303,14 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     public float getGeneratedSpeed() {
         if (arms == null) return 0;
         if (level != null && level.isClientSide() && clientStatus != null) return syncedOutput;
-        if (!isGin()) return engine.generatedSpeed();
-        int running = 0;
-        float slowest = Float.POSITIVE_INFINITY;
-        float direction = 1;
-        for (var arm : arms) {
-            float rpm = arm.generatedSpeed();
-            if (rpm == 0) continue;
-            if (running++ == 0) direction = Math.signum(rpm);
-            slowest = Math.min(slowest, Math.abs(rpm));
-        }
-        return running >= MachineRules.gin().minimum() ? direction * slowest * MachineRules.gin().speed() : 0;
+        return team.generatedSpeed();
     }
 
     @Override
     public float calculateAddedStressCapacity() {
         if (arms == null) return 0;
         if (level != null && level.isClientSide() && clientStatus != null) return syncedCapacity;
-        if (!isGin()) return engine.addedStressCapacity();
-        return lastCapacityProvided = totalCapacity();
+        return team.capacityCoefficient(this);
     }
 
     @Override
@@ -458,20 +346,15 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         if (this.level != null && !this.level.isClientSide()) {
             // Empty gins have no worker ticks. Refresh even then so a reload changes
             // their sweep length and the displayed capacity uses server-side rules.
-            var currentRules = MachineRules.forMachine(isGin());
+            var currentRules = policy.rules();
             if (lastRules != currentRules) {
                 lastRules = currentRules;
-                nextInspection = 0;
+                team.rulesChanged();
                 syncDirty = true;
             }
-            updatingArms = isGin();
+            updatingArms = policy.teamMotion();
             try {
-                if (isGin()) {
-                    int mask = prepareTeam();
-                    for (int i = 0; i < arms.length; i++) {
-                        if (arms[i].getWorkerUuid() != null) arms[i].finishWork((mask & (1 << i)) != 0);
-                    }
-                } else engine.afterHostTick();
+                team.tick(this);
             } finally {
                 updatingArms = false;
             }

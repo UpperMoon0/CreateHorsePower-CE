@@ -20,7 +20,7 @@ public final class AttachmentProfileReloadListener extends SimpleJsonResourceRel
     private static final Gson GSON = new Gson();
     private static final Set<String> ALLOWED_KEYS = Set.of(
             "priority", "items", "item_tags", "mode", "max_working_radius",
-            "workers", "worker_tags", "machines", "consume_on_attach", "drop_on_detach", "output_multiplier"
+            "workers", "worker_tags", "machines", "consume_on_attach", "drop_on_detach", "output_multiplier", "durability_work_ticks"
     );
 
     public AttachmentProfileReloadListener() {
@@ -57,7 +57,14 @@ public final class AttachmentProfileReloadListener extends SimpleJsonResourceRel
         boolean consume = json.has("consume_on_attach") && json.get("consume_on_attach").getAsBoolean();
         boolean drop = !json.has("drop_on_detach") || json.get("drop_on_detach").getAsBoolean();
         float output = json.has("output_multiplier") ? json.get("output_multiplier").getAsFloat() : 1.0f;
-        return new AttachmentProfile(id, priority, items, itemTags, mode, radius, workers, workerTags, machines, consume, drop, output);
+        int durability = 0;
+        if (json.has("durability_work_ticks")) {
+            JsonElement value = json.get("durability_work_ticks");
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("durability_work_ticks must be an integer");
+            durability = value.getAsBigDecimal().intValueExact();
+        }
+        return new AttachmentProfile(id, priority, items, itemTags, mode, radius, workers, workerTags, machines, consume, drop, output, durability);
     }
 
 

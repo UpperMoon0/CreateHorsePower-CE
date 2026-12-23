@@ -61,6 +61,32 @@ class AttachmentProfileRegistryTest {
                 3.0f, Set.of(), Set.of(), Set.of(), false, true, 0.0f));
     }
 
+    @Test
+    void durabilityIsOptInAndRestrictedToConsumedHarnessOrYoke() {
+        String base = "{\"items\":[\"minecraft:saddle\"],\"consume_on_attach\":true,";
+        var profileId = id("example:optional");
+        var defaultProfile = AttachmentProfileReloadListener.decode(profileId,
+                com.google.gson.JsonParser.parseString(base + "\"mode\":\"harness\"}").getAsJsonObject());
+        assertEquals(0, defaultProfile.durabilityWorkTicks());
+        for (String mode : List.of("harness", "yoke")) {
+            assertEquals(1200, AttachmentProfileReloadListener.decode(profileId,
+                    com.google.gson.JsonParser.parseString(base + "\"mode\":\"" + mode
+                            + "\",\"durability_work_ticks\":1200}").getAsJsonObject()).durabilityWorkTicks());
+        }
+        for (String bad : List.of(
+                "\"mode\":\"harness\",\"durability_work_ticks\":-1}",
+                "\"mode\":\"harness\",\"durability_work_ticks\":1.5}",
+                "\"mode\":\"harness\",\"durability_work_ticks\":2147483648}",
+                "\"mode\":\"vanilla_leash\",\"durability_work_ticks\":1}",
+                "\"mode\":\"virtual_tether\",\"durability_work_ticks\":1}")) {
+            assertThrows(RuntimeException.class, () -> AttachmentProfileReloadListener.decode(profileId,
+                    com.google.gson.JsonParser.parseString(base + bad).getAsJsonObject()));
+        }
+        assertThrows(IllegalArgumentException.class, () -> AttachmentProfileReloadListener.decode(profileId,
+                com.google.gson.JsonParser.parseString("{\"items\":[\"minecraft:saddle\"],"
+                        + "\"mode\":\"harness\",\"durability_work_ticks\":1}").getAsJsonObject()));
+    }
+
     private static AttachmentProfile profile(String profileId, int priority, AttachmentMode mode) {
         return new AttachmentProfile(
                 id(profileId), priority, Set.of(id("minecraft:lead")), Set.of(), mode,

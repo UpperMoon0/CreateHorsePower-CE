@@ -57,6 +57,9 @@ def ALLOWED_ADAPTERS = [
         'net/steampn/createhorsepower/compat/kubejs/HorsePowerKubeJSPlugin.java',
         'net/steampn/createhorsepower/compat/kubejs/BeforeAttachKubeEvent.java',
         'net/steampn/createhorsepower/gametest/HorsePowerGameTests.java',
+        'net/steampn/createhorsepower/gametest/ScriptAndDisplayGameTests.java',
+        'net/steampn/createhorsepower/gametest/OptionalIntegrationGameTests.java',
+        'net/steampn/createhorsepower/gametest/WelfareFatigueGameTests.java',
         'net/steampn/createhorsepower/gametest/IcyCompatibilityGameTests.java',
         'net/steampn/createhorsepower/gametest/IcyRestartEvents.java',
         // Loader-specific GameTest annotations and exact Bionics version checks.

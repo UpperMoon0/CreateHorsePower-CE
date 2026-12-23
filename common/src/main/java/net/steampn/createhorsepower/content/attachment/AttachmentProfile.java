@@ -25,8 +25,18 @@ public record AttachmentProfile(
         Set<ResourceLocation> machines,
         boolean consumeOnAttach,
         boolean dropOnDetach,
-        float outputMultiplier
+        float outputMultiplier,
+        int durabilityWorkTicks
 ) {
+    public AttachmentProfile(ResourceLocation id, int priority, Set<ResourceLocation> items,
+                             Set<ResourceLocation> itemTags, AttachmentMode mode, float maxWorkingRadius,
+                             Set<ResourceLocation> workers, Set<ResourceLocation> workerTags,
+                             Set<ResourceLocation> machines, boolean consumeOnAttach, boolean dropOnDetach,
+                             float outputMultiplier) {
+        this(id, priority, items, itemTags, mode, maxWorkingRadius, workers, workerTags,
+                machines, consumeOnAttach, dropOnDetach, outputMultiplier, 0);
+    }
+
     public AttachmentProfile {
         if (id == null || mode == null) throw new IllegalArgumentException("attachment profile id/mode cannot be null");
         items = Set.copyOf(items);
@@ -36,6 +46,10 @@ public record AttachmentProfile(
         machines = Set.copyOf(machines);
         WorkerStats.validateRadius(maxWorkingRadius);
         WorkerStats.validatePositiveFinite(outputMultiplier, "attachment output_multiplier");
+        if (durabilityWorkTicks < 0 || (durabilityWorkTicks > 0
+                && (!consumeOnAttach || (mode != AttachmentMode.HARNESS && mode != AttachmentMode.YOKE)))) {
+            throw new IllegalArgumentException("durability_work_ticks must be nonnegative and requires a consuming harness or yoke");
+        }
         if (items.isEmpty() && itemTags.isEmpty()) {
             throw new IllegalArgumentException("attachment profile " + id + " must select at least one item or item tag");
         }

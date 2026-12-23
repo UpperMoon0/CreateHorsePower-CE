@@ -1,0 +1,91 @@
+package net.steampn.createhorsepower.content.path;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Existing machine geometries, independent of worker ownership and engine ticking.
+ * Both walking rings share the same path sampler; the overhead gin additionally
+ * checks the player-owned foundation, crown and sweep clearance.
+ */
+public enum MachineWorkArea {
+    CRANK {
+        @Override public String inspectStructure(StructureProbe probe, float radius) {
+            return "";
+        }
+    },
+    GIN {
+        @Override public String inspectStructure(StructureProbe probe, float radius) {
+            double clearance = radius + .5;
+            int extent = (int) Math.ceil(clearance);
+            for (int x = -extent; x <= extent; x++) {
+                for (int z = -extent; z <= extent; z++) {
+                    double dx = Math.max(0, Math.abs(x) - .5);
+                    double dz = Math.max(0, Math.abs(z) - .5);
+                    if (dx * dx + dz * dz >= clearance * clearance) continue;
+                    // All subsequent reads in this column are within the same
+                    // loaded chunk. Never query a missing column's block state.
+                    if (!probe.loaded(x, 3, z)) return "Waiting for sweep area";
+                    if (!probe.clear(x, 3, z)) return "Sweep obstructed";
+                    if (Math.abs(x) <= 1 && Math.abs(z) <= 1 && (x != 0 || z != 0)
+                            && !probe.sturdy(x, -1, z)) return "Missing 3x3 foundation";
+                    if (dx * dx + dz * dz < 2.56) {
+                        for (int y = 0; y <= 2; y++) {
+                            if (x == 0 && z == 0 && y == 0) continue;
+                            if (!probe.clear(x, y, z)) return "Crown obstructed";
+                        }
+                    }
+                }
+            }
+            return "";
+        }
+    };
+
+    /** Narrow world-facing interface, also used by deterministic geometry tests. */
+    public interface StructureProbe {
+        boolean loaded(int x, int y, int z);
+        boolean clear(int x, int y, int z);
+        boolean sturdy(int x, int y, int z);
+    }
+
+    public abstract String inspectStructure(StructureProbe probe, float radius);
+
+    public String inspectStructure(Level level, BlockPos center, float radius) {
+        return inspectStructure(new StructureProbe() {
+            @Override public boolean loaded(int x, int y, int z) {
+                return level.hasChunkAt(center.offset(x, y, z));
+            }
+
+            @Override public boolean clear(int x, int y, int z) {
+                BlockPos pos = center.offset(x, y, z);
+                return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+            }
+
+            @Override public boolean sturdy(int x, int y, int z) {
+                BlockPos pos = center.offset(x, y, z);
+                return level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
+            }
+        }, radius);
+    }
+
+    public BlockPos[] offsets(float radius) { return ringOffsets(radius); }
+
+    /** The original small-ring sampler, also used with the configured gin radius. */
+    public static BlockPos[] ringOffsets(float radius) {
+        List<BlockPos> offsets = new ArrayList<>();
+        int rInt = (int) Math.ceil(radius + 1.0f);
+        double minSq = Math.max(0.5, (radius - 0.75) * (radius - 0.75));
+        double maxSq = (radius + 0.75) * (radius + 0.75);
+        for (int z = -rInt; z <= rInt; z++) {
+            for (int x = -rInt; x <= rInt; x++) {
+                double distSq = x * x + z * z;
+                if (distSq >= minSq && distSq <= maxSq) offsets.add(new BlockPos(x, -1, z));
+            }
+        }
+        return offsets.toArray(new BlockPos[0]);
+    }
+}

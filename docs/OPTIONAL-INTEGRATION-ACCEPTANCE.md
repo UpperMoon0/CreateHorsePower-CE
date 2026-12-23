@@ -1,0 +1,42 @@
+# DragN's Overhauled Livestock and Create Tiers acceptance
+
+The default game-test runtime has neither addon. Dedicated opt-in runs load the
+following real published artifacts; a missing registry entry or absent module fails
+rather than silently falling back to a vanilla fixture.
+
+| Addon | Forge 1.20.1 | NeoForge 1.21.1 |
+| --- | --- | --- |
+| DragN's Overhauled Livestock 4.0.2 | [10426185](https://www.curseforge.com/minecraft/mc-mods/dragns-overhauled-livestock/files/10426185) | [10426192](https://www.curseforge.com/minecraft/mc-mods/dragns-overhauled-livestock/files/10426192) |
+| Create Tiers 0.4.0 | [10502421](https://www.curseforge.com/minecraft/mc-mods/create-tiers/files/10502421) | [10502424](https://www.curseforge.com/minecraft/mc-mods/create-tiers/files/10502424) |
+| Create | 6.0.8-289 | 6.0.10-280 |
+
+Source references:
+
+- [DragN Forge source](https://github.com/DragN0007/Overhauled-Livestock-1.20.1) and
+  [NeoForge source](https://github.com/DragN0007/Overhauled-Livestock-1.21.1):
+  both register their own `o_horse` and `o_cow` in EntityTypes.java.
+  GeckoLib and Patchouli are required runtime dependencies; the test pins follow
+  upstream Gradle dependency declarations.
+- [Create Tiers 0.4.0 source](https://github.com/UpperMoon0/Create-Tiers/tree/v0.4.0)
+  registers native shafts as `shaft_<tier>`. Its example startup script uses
+  `CreateTiers.registerTiers`. Both loader metadata files accept Create 6.0+;
+  the NeoForge upstream build itself uses 6.0.10-280, matching the CE development pin.
+- [Upstream dynamic source tracking](https://github.com/UpperMoon0/Create-Tiers/issues/44).
+- [CHP #40](https://github.com/UpperMoon0/CreateHorsePower-CE/issues/40) and
+  [CHP #41](https://github.com/UpperMoon0/CreateHorsePower-CE/issues/41).
+
+Run individually with `./gradlew :<loader>:runGameTestServer -PdragnCompatibilityTest=true`
+and `./gradlew :<loader>:runGameTestServer -PtiersCompatibilityTest=true`.
+The latter uses a separate build/tiers-gametest directory with a startup fixture:
+1 RPM/1 SU and 256 RPM/8192 SU. Untiered, native tiered, and low-limit
+receivers are tested without installing Create Tiers into the release artifact.
+The DragN tests spawn and attach the exact registered adult horse/cow types.
+
+The optional Jenkins actions also use the existing isolated two-JVM restart probe.
+For DragN the probe persists each real species; for Tiers it persists the high-tier
+receiver and checks actual network source output after chunk unload/reload and restart.
+The probe covers single-worker cranks; a source-only chunk unload with independently
+loaded receiver and mixed gin restart remain distinct acceptance conditions.
+
+Native CI results must be recorded before declaring either combination accepted.
+No additional Minecraft/loader version is claimed.

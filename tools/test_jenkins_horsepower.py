@@ -74,9 +74,12 @@ class HorsePowerCITests(unittest.TestCase):
         # RunData may rewrite tracked JSON with identical LF bytes on Windows.
         # Stat/CRLF warnings must not produce false failures.
         tracked.write_text('{"id":"original"}\n', encoding="utf-8")
-        with patch.object(ci, "gradle") as gradle:
+        with patch.object(ci, "gradle") as gradle, patch.object(ci, "semantic_game_test") as semantic, \
+             patch.object(ci, "welfare_game_test") as welfare, patch.object(ci, "script"):
             ci.build(target)
-            self.assertEqual(gradle.call_count, 2)
+            self.assertEqual(gradle.call_count, 3)
+            semantic.assert_called_once_with(target)
+            welfare.assert_called_once_with(target)
         tracked.write_text('{"id":"changed"}\n', encoding="utf-8")
         with patch.object(ci, "gradle") as gradle:
             with self.assertRaisesRegex(RuntimeError, "changed tracked"):
@@ -88,6 +91,34 @@ class HorsePowerCITests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "untracked"):
                 ci.build(target)
             gradle.assert_called_once()
+
+    def test_semantic_fixture_must_execute_and_does_not_overwrite_existing_scripts(self):
+        target = ci.TARGETS[0]
+        fixture = self.root / "docs/examples/kubejs_semantic"
+        for kind in ("startup_scripts", "server_scripts"):
+            (fixture / kind).mkdir(parents=True)
+            (fixture / kind / "chp_semantic.js").write_text("fixture")
+        log = self.root / target / "run/logs/latest.log"
+        log.parent.mkdir(parents=True)
+
+        def fake_runtime(*args, env, **kwargs):
+            self.assertEqual(env["CHP_KUBE_SEMANTIC"], "true")
+            log.write_text("CHP_KUBE_SEMANTIC_PASS " + env["CHP_KUBE_SEMANTIC_RUN"])
+
+        with patch.object(ci, "gradle", side_effect=fake_runtime):
+            ci.semantic_game_test(target)
+        startup = self.root / target / "run/kubejs/startup_scripts/chp_semantic.js"
+        self.assertFalse(startup.exists())
+        with patch.object(ci, "gradle"):
+            with self.assertRaisesRegex(RuntimeError, "did not execute"):
+                ci.semantic_game_test(target)
+        self.assertFalse(startup.exists())
+        startup.write_text("existing user script")
+        with patch.object(ci, "gradle") as gradle:
+            with self.assertRaises(FileExistsError):
+                ci.semantic_game_test(target)
+            gradle.assert_not_called()
+        self.assertEqual(startup.read_text(), "existing user script")
 
     def test_package_never_checks_tag_uniqueness_in_ordinary_ci(self):
         # A published version may still be built for a documentation-only

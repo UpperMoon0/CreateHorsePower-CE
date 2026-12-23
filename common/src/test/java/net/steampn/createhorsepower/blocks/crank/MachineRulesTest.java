@@ -39,10 +39,25 @@ class MachineRulesTest {
         assertEquals(0, t.get(1).factor(Double.NaN, 1));
     }
 
+    @Test void extendedTraitsAndOptInWelfare() {
+        var defaults = rules(false, "{}");
+        assertEquals(MachineRules.WelfareReason.NONE, defaults.welfare(1,20,true,true));
+        assertEquals(1f, defaults.fatigueMinStress());
+        var custom = rules(false, "{min_health:0.5,avoid_fire:true,require_dry:true,fatigue_start:0.2,fatigue_min_stress:0.3,traits:[{attribute:'minecraft:generic.max_health',reference:20,efficiency:0.5,workload:1}]}");
+        assertEquals(MachineRules.WelfareReason.LOW_HEALTH, custom.welfare(9,20,false,false));
+        assertEquals(MachineRules.WelfareReason.BURNING, custom.welfare(10,20,true,false));
+        assertEquals(MachineRules.WelfareReason.WET, custom.welfare(10,20,false,true));
+        assertEquals(MachineRules.WelfareReason.NONE, custom.welfare(10,20,false,false));
+        assertEquals(0.3f, custom.fatigueMinStress());
+        var trait = custom.traits().get(0);
+        assertEquals(1.5f, trait.factor(40,trait.efficiency()));
+        assertEquals(2f, trait.factor(40,trait.workload()));
+    }
+
     @Test void rejectsInvalidLimitsAndMappings() {
         for (String json : new String[]{"{slots:5}", "{slots:2,minimum:3}", "{radius:8}",
                 "{work_ticks:-1}", "{rest_ticks:0}", "{weights:[-1]}", "{traits:[{attribute:'test:x',reference:0}]}",
-                "{traits:[{attribute:'UPPER'}]}", "{coverage:2}", "{speed:NaN}", "{slots:1.5}"})
+                "{traits:[{attribute:'UPPER'}]}", "{coverage:2}", "{speed:NaN}", "{slots:1.5}", "{fatigue_start:1}", "{fatigue_min_stress:0}", "{traits:[{attribute:'test:x',workload:9}]}"})
             assertThrows(IllegalArgumentException.class, () -> rules(true, json), json);
     }
 }
