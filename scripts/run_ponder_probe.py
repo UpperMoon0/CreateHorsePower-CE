@@ -18,6 +18,13 @@ def main() -> None:
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=600)
     args = parser.parse_args()
+    if os.name == "nt":
+        # A Windows service session can have no monitor even on a GPU-equipped
+        # host. Forge/NeoForge then display a modal startup error indefinitely.
+        # Fail before launching rather than mislabeling the timeout as a test.
+        import ctypes
+        if ctypes.windll.user32.GetSystemMetrics(80) == 0:  # SM_CMONITORS
+            raise RuntimeError("No monitor in this Windows session; graphical Ponder acceptance requires a display")
     root = Path(__file__).resolve().parents[1]
     evidence = (root / args.project / "build/restart-evidence").resolve()
     fixture = args.fixture.resolve()

@@ -82,9 +82,10 @@ public final class IcyRestartProbe {
     private static final String[] GIN_RECIPE = {" BWB ", " GSG ", "WWCWW", " GMG ", " AAA "};
     private static boolean physicalCraftFilled;
     private static boolean physicalCraftDone;
-    // 56 blocks west of C1: three chunks separate the tier receiver and source.
-    // A receiver-only forced ticket cannot keep the source entity chunk loaded.
-    private static final BlockPos TIER_REMOTE = C1.west(56).below(2);
+    // Seven chunks separate source and receiver; leave ample space beyond
+    // the forced-chunk and border-loading radius of the receiver.
+    private static final int TIER_RECEIVER_DISTANCE = 112;
+    private static final BlockPos TIER_REMOTE = C1.west(TIER_RECEIVER_DISTANCE).below(2);
     private static KineticBlockEntity tierReceiverBefore;
     private static AbstractHorseCrankBlockEntity tierSourceBefore;
     private static Mob tierWorkerBefore;
@@ -113,8 +114,20 @@ public final class IcyRestartProbe {
                 require(level.hasChunkAt(TIER_REMOTE) && !tierReceiverBefore.isRemoved()
                                 && level.getBlockEntity(TIER_REMOTE) == tierReceiverBefore,
                         "Independent tier receiver unloaded with source");
-                if (level.hasChunkAt(C1) || !tierSourceBefore.isRemoved()
-                        || level.getEntity(WORKERS[0]) != null) {
+                boolean sourceLoaded = level.hasChunkAt(C1);
+                boolean sourceRemoved = tierSourceBefore.isRemoved();
+                boolean workerLoaded = level.getEntity(WORKERS[0]) != null;
+                if ((ticks - stageStartedTick) % 40 == 0) {
+                    EVIDENCE.setProperty("tier.sourceLoaded", Boolean.toString(sourceLoaded));
+                    EVIDENCE.setProperty("tier.sourceRemoved", Boolean.toString(sourceRemoved));
+                    EVIDENCE.setProperty("tier.workerLoaded", Boolean.toString(workerLoaded));
+                    EVIDENCE.setProperty("tier.workerRemovalReason", String.valueOf(tierWorkerBefore.getRemovalReason()));
+                    EVIDENCE.setProperty("tier.forcedChunkCount", Integer.toString(level.getForcedChunks().size()));
+                    System.out.println("CHP_TIER_ISOLATION " + ticks + " loaded=" + sourceLoaded
+                            + " removed=" + sourceRemoved + " worker=" + workerLoaded
+                            + " forced=" + level.getForcedChunks().size());
+                }
+                if (sourceLoaded || !sourceRemoved || workerLoaded) {
                     tierAbsentSince = -1;
                     return;
                 }
@@ -621,7 +634,7 @@ public final class IcyRestartProbe {
                             // AXIS=Z gearbox exposes vertical input and X output.
                             level.setBlock(pos.below(2), AllBlocks.GEARBOX.getDefaultState()
                                     .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.Z), 3);
-                            for (int dx = 1; dx < 56; dx++)
+                            for (int dx = 1; dx < TIER_RECEIVER_DISTANCE; dx++)
                                 level.setBlock(pos.west(dx).below(2), AllBlocks.SHAFT.getDefaultState()
                                         .setValue(RotatedPillarKineticBlock.AXIS, Direction.Axis.X), 3);
                             level.setBlock(TIER_REMOTE, tierShaft.defaultBlockState()
