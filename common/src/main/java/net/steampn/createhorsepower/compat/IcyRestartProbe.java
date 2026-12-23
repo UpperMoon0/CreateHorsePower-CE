@@ -82,9 +82,12 @@ public final class IcyRestartProbe {
     private static final String[] GIN_RECIPE = {" BWB ", " GSG ", "WWCWW", " GMG ", " AAA "};
     private static boolean physicalCraftFilled;
     private static boolean physicalCraftDone;
-    // Seven chunks separate source and receiver; leave ample space beyond
-    // the forced-chunk and border-loading radius of the receiver.
-    private static final int TIER_RECEIVER_DISTANCE = 112;
+    // Full accessibility and entity ticking end at levels 33/31, but
+    // ChunkMap retains holders up to ChunkLevel.MAX_LEVEL (generation
+    // dependency radius). To require an actual BE unload rather than a
+    // mere demotion, move the receiver beyond that wider radius.
+    private static final int TIER_RECEIVER_DISTANCE = 16 * (net.minecraft.server.level.ChunkLevel.MAX_LEVEL
+            - net.minecraft.server.level.ChunkLevel.byStatus(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING) + 2);
     private static final BlockPos TIER_REMOTE = C1.west(TIER_RECEIVER_DISTANCE).below(2);
     private static KineticBlockEntity tierReceiverBefore;
     private static AbstractHorseCrankBlockEntity tierSourceBefore;
