@@ -1,6 +1,13 @@
 package net.steampn.createhorsepower.gametest;
 
+import com.mojang.logging.LogUtils;
+import com.simibubi.create.AllBlocks;
 import com.simibubi.create.api.behaviour.display.DisplaySource;
+import com.simibubi.create.content.redstone.displayLink.DisplayLinkBlock;
+import com.simibubi.create.content.redstone.displayLink.DisplayLinkBlockEntity;
+import com.simibubi.create.content.redstone.displayLink.DisplayLinkContext;
+import com.simibubi.create.content.redstone.displayLink.target.DisplayTargetStats;
+import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
@@ -58,6 +65,7 @@ final class ScriptAndDisplayScenario {
         var changedPath = hooks.firePathEvaluated(pos, level, sample);
         helper.assertTrue(changedPath[0] == 0.25f && changedPath[1] == 1.25f,
                 "Actual JavaScript path overrides must be absolute values");
+        LogUtils.getLogger().info("CHP_KUBE_SEMANTIC_PASS {}", System.getenv("CHP_KUBE_SEMANTIC_RUN"));
         helper.succeed();
     }
 
@@ -76,6 +84,14 @@ final class ScriptAndDisplayScenario {
         var source = DisplaySource.get(CHPApi.modId("animal_power"));
         helper.assertTrue(source != null && DisplaySource.getAll(level, pos).contains(source),
                 "Create must expose the registered animal-power source for the crank");
+        helper.setBlock(center.above(), AllBlocks.DISPLAY_LINK.getDefaultState()
+                .setValue(DisplayLinkBlock.FACING, Direction.UP));
+        var link = (DisplayLinkBlockEntity) level.getBlockEntity(pos.above());
+        var context = new DisplayLinkContext(level, link);
+        helper.assertTrue(context.getSourceBlockEntity() == machine, "Display Link must face the crank");
+        var display = new DisplayTargetStats(4, 100, null);
+        helper.assertTrue(source.provideText(context, display).get(0).getString().contains("0/1"),
+                "Actual Display Link source omitted empty worker status");
         helper.assertTrue(HorseCrankInteractions.comparatorOutput(level, pos) == 0,
                 "Empty crank should not emit a signal under the default comparator mode");
         helper.assertTrue(machine.statusLine().contains("0/1"), "Empty worker status not reflected");
@@ -83,12 +99,23 @@ final class ScriptAndDisplayScenario {
         cow.setPos(pos.getX() + 3.0, pos.getY(), pos.getZ() + 0.5);
         cow.setLeashedTo(player, true);
         HorseCrankInteractions.attachAt(level, pos, level.getBlockState(pos), player, new ItemStack(Items.LEAD));
-        helper.succeedWhen(() -> {
+        helper.startSequence().thenWaitUntil(() -> {
             helper.assertTrue(machine.getGeneratedSpeed() != 0, "Worker did not generate power");
             helper.assertTrue(HorseCrankInteractions.comparatorOutput(level, pos) > 0,
                     "Powered crank should emit a comparator signal");
             helper.assertTrue(machine.statusLine().contains("1/1") && !machine.workerDetails(false).isEmpty(),
                     "Powered worker state missing from display data");
-        });
+            var text = source.provideText(context, display).get(0).getString();
+            helper.assertTrue(text.contains("1/1") && text.contains(machine.statusLine()),
+                    "Actual Display Link source omitted active worker status");
+        }).thenExecute(() -> HorseCrankInteractions.detachAt(level, pos, level.getBlockState(pos)))
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(machine.occupied() == 0 && machine.getGeneratedSpeed() == 0,
+                            "Detaching must stop machine");
+                    helper.assertTrue(HorseCrankInteractions.comparatorOutput(level, pos) == 0,
+                            "Detached machine still emits a comparator signal");
+                    helper.assertTrue(source.provideText(context, display).get(0).getString().contains("0/1"),
+                            "Actual Display Link source retained detached worker status");
+                }).thenSucceed();
     }
 }

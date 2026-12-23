@@ -1,6 +1,8 @@
 # Semantic runtime fixture
 
-For a disposable GameTest run only, copy both script directories into the selected loader's `run/kubejs/` directory. Set `CHP_KUBE_SEMANTIC=true` and run the loader's `runGameTestServer` task; Forge requires `-PchpKubeRuntime=true`. NeoForge already declares its KubeJS local runtime. Without the environment switch, this semantic test is not exercised; a normal GameTest pass is not evidence of JavaScript cancellation or output mutation. The separate Display Link discovery and comparator GameTest runs in both configurations.
+Protected native CI runs this fixture in the existing vanilla loader job (no additional full suite). The runner installs only new fixture files, passes a unique per-run nonce, requires its success marker in the server log, and removes only its own files afterward.
+
+For a disposable GameTest run only, copy both script directories into the selected loader's `run/kubejs/` directory. Set `CHP_KUBE_SEMANTIC=true` and run the loader's `runGameTestServer` task; Forge requires `-PchpKubeRuntime=true`. NeoForge already declares its KubeJS local runtime. Without the environment switch, this semantic test is not exercised; a normal GameTest pass is not evidence of JavaScript cancellation or output mutation. The separate Display Link GameTest exercises a real adjacent Create Display Link source before attachment, during real rotation and after detach, and checks comparator changes in the same lifecycle.
 
 The fixture checks both unaffected and selected workers, both cancellable hooks, modified output multipliers, absolute path changes and startup profile registration/rejection. It must never be installed in a production server.
 

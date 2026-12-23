@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,7 +83,34 @@ def build(target: str) -> None:
         cwd=ROOT, check=True, capture_output=True, text=True)
     if other.stdout.strip():
         raise RuntimeError(f"{target}: runData created untracked generated resources: {other.stdout.strip()}")
-    gradle(f":{target}:build", f":{target}:runGameTestServer")
+    semantic_game_test(target)
+
+
+def semantic_game_test(target: str) -> None:
+    """Run the standard native suite with the semantic KubeJS fixture, never a skip."""
+    fixture = ROOT / "docs" / "examples" / "kubejs_semantic"
+    destination = ROOT / target / "run" / "kubejs"
+    owned: list[Path] = []
+    nonce = uuid.uuid4().hex
+    try:
+        for kind in ("startup_scripts", "server_scripts"):
+            source = fixture / kind / "chp_semantic.js"
+            target_file = destination / kind / source.name
+            target_file.parent.mkdir(parents=True, exist_ok=True)
+            # Preserve and refuse pre-existing files rather than overwrite user scripts.
+            with target_file.open("xb") as output:
+                owned.append(target_file)
+                output.write(source.read_bytes())
+        env = dict(os.environ, CHP_KUBE_SEMANTIC="true", CHP_KUBE_SEMANTIC_RUN=nonce)
+        gradle(f":{target}:build", f":{target}:runGameTestServer",
+               "-PchpKubeRuntime=true", env=env)
+        log = (ROOT / target / "run/logs/latest.log").read_text(
+            encoding="utf-8", errors="replace")
+        if f"CHP_KUBE_SEMANTIC_PASS {nonce}" not in log:
+            raise RuntimeError(f"{target}: semantic KubeJS GameTest did not execute successfully")
+    finally:
+        for path in owned:
+            path.unlink(missing_ok=True)
 
 
 def icy(target: str) -> None:
