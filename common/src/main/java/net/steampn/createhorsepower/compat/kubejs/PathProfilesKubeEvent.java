@@ -12,9 +12,24 @@ public class PathProfilesKubeEvent extends PowerEvent {
 
     public void add(String blockId, Map<String, Object> properties) {
         ResourceLocation id = java.util.Objects.requireNonNull(ResourceLocation.tryParse(blockId));
-        float speed = properties.containsKey("speedMultiplier") ? ((Number) properties.get("speedMultiplier")).floatValue() : 1.0f;
-        float stress = properties.containsKey("stressMultiplier") ? ((Number) properties.get("stressMultiplier")).floatValue() : 1.0f;
-        KubeJSProfileRegistry.registerPathBlock(id, PathStats.of(speed, stress));
+        KubeJSProfileRegistry.registerPathBlock(id, parseProperties(properties));
+    }
+
+    private static PathStats parseProperties(Map<String, Object> properties) {
+        for (String key : properties.keySet()) {
+            if (!key.equals("speedMultiplier") && !key.equals("stressMultiplier")) {
+                throw new IllegalArgumentException("Unknown path profile property: " + key);
+            }
+        }
+        return PathStats.of(number(properties, "speedMultiplier"), number(properties, "stressMultiplier"));
+    }
+
+    private static float number(Map<String, Object> properties, String key) {
+        if (!properties.containsKey(key)) return 1.0f;
+        if (!(properties.get(key) instanceof Number number)) {
+            throw new IllegalArgumentException(key + " must be a number");
+        }
+        return number.floatValue();
     }
 
     public void add(String blockId, PathStats stats) {
@@ -23,9 +38,7 @@ public class PathProfilesKubeEvent extends PowerEvent {
 
     public void addTag(String tagId, Map<String, Object> properties) {
         TagKey<Block> tag = TagKey.create(Registries.BLOCK, java.util.Objects.requireNonNull(ResourceLocation.tryParse(tagId)));
-        float speed = properties.containsKey("speedMultiplier") ? ((Number) properties.get("speedMultiplier")).floatValue() : 1.0f;
-        float stress = properties.containsKey("stressMultiplier") ? ((Number) properties.get("stressMultiplier")).floatValue() : 1.0f;
-        KubeJSProfileRegistry.registerPathTag(tag, PathStats.of(speed, stress));
+        KubeJSProfileRegistry.registerPathTag(tag, parseProperties(properties));
     }
 
     public void addTag(String tagId, PathStats stats) {

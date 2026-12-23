@@ -1,0 +1,22 @@
+package net.steampn.createhorsepower.gametest;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("minecraft")
+@PrefixGameTestTemplate(false)
+public final class ScriptAndDisplayGameTests {
+    private ScriptAndDisplayGameTests() {}
+
+    @GameTest(template = "kinetic_network", batch = "chp_script_semantics")
+    public static void scriptSemantics(GameTestHelper helper) {
+        ScriptAndDisplayScenario.scripts(helper);
+    }
+
+    @GameTest(template = "kinetic_network", batch = "chp_display", timeoutTicks = 240)
+    public static void displayComparator(GameTestHelper helper) {
+        ScriptAndDisplayScenario.display(helper, helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL) );
+    }
+}
