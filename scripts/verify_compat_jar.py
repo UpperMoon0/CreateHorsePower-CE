@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 import re
+import struct
 import sys
 import tomllib
 import zipfile
@@ -73,9 +74,14 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
     for cls in ("client/ponders/HorseCrankPonderPlugin",
                 "client/ponders/HorseCrankBaseScene", "registry/PonderRegister"):
         assert f"net/steampn/createhorsepower/{cls}.class" in names
-    schematic = gzip.decompress(jar.read(f"{assets}ponder/horse_crank/horse_crank_intro.nbt"))
-    assert schematic[0] == 10 and b"palette" in schematic and b"blocks" in schematic, (
-        "Missing or invalid Ponder schematic root compound")
+    for name, dimensions in (("horse_crank_intro", (8, 5, 8)), ("horse_gin_intro", (11, 5, 11))):
+        schematic = gzip.decompress(jar.read(f"{assets}ponder/horse_crank/{name}.nbt"))
+        assert schematic[0] == 10 and b"palette" in schematic and b"blocks" in schematic, (
+            "Missing or invalid Ponder schematic root compound")
+        size_tag = b"\x09\x00\x04size\x03\x00\x00\x00\x03"
+        size_start = schematic.index(size_tag) + len(size_tag)
+        assert struct.unpack_from(">iii", schematic, size_start) == dimensions, (
+            f"Ponder schematic footprint does not match {name}")
 
     assert "net/steampn/createhorsepower/blocks/crank/AnimalPowerDisplay.class" in names
 

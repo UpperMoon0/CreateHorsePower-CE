@@ -10,6 +10,6 @@ public class PonderRegister {
         helper.forComponents(BlockRegister.HORSE_CRANK.getId())
                 .addStoryBoard("horse_crank/horse_crank_intro", HorseCrankBaseScene::intro);
         helper.forComponents(BlockRegister.HORSE_GIN.getId())
-                .addStoryBoard("horse_crank/horse_crank_intro", HorseCrankBaseScene::gin);
+                .addStoryBoard("horse_crank/horse_gin_intro", HorseCrankBaseScene::gin);
     }
 }
