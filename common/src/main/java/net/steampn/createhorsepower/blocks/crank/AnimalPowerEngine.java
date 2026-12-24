@@ -164,7 +164,9 @@ public class AnimalPowerEngine {
     private AttachmentMode attachmentMode = AttachmentMode.VANILLA_LEASH;
     private String attachmentProfileId = "createhorsepower:legacy_vanilla_leash";
     private float attachmentRadiusLimit = WorkerStats.MAX_MOVEMENT_RADIUS;
-    private float attachmentOutputMultiplier = 1.0f;
+    private float attachmentOutputMultiplier = 1.0f; // legacy shared fallback
+    private float attachmentRpmMultiplier = 1.0f;
+    private float attachmentStressMultiplier = 1.0f;
     private BlockPos[] cachedOffsets;
     private float cachedOffsetsRadius = Float.NaN;
     private float speedBonusPercent = 0.0f;
@@ -414,6 +416,9 @@ public class AnimalPowerEngine {
         return attachmentMode;
     }
 
+    public float attachmentRpmMultiplier() { return attachmentRpmMultiplier; }
+    public float attachmentStressMultiplier() { return attachmentStressMultiplier; }
+
     public String attachmentProfileId() {
         return attachmentProfileId;
     }
@@ -480,6 +485,8 @@ public class AnimalPowerEngine {
         compound.putString("AttachmentProfile", attachmentProfileId);
         compound.putFloat("AttachmentRadiusLimit", attachmentRadiusLimit);
         compound.putFloat("AttachmentOutputMultiplier", attachmentOutputMultiplier);
+        compound.putFloat("AttachmentRpmMultiplier", attachmentRpmMultiplier);
+        compound.putFloat("AttachmentStressMultiplier", attachmentStressMultiplier);
         compound.putFloat("TraitRPM", traitRpm);
         compound.putFloat("TraitStress", traitStress);
         compound.putFloat("TraitEfficiency", traitEfficiency);
@@ -543,6 +550,12 @@ public class AnimalPowerEngine {
         }
     }
 
+    private static float savedAttachmentFactor(CompoundTag compound, String key, float fallback) {
+        if (!compound.contains(key)) return fallback;
+        float value = compound.getFloat(key);
+        return Float.isFinite(value) && value > 0 ? value : fallback;
+    }
+
     public void read(CompoundTag compound, boolean clientPacket) {
         workerEntityId = compound.getString("WorkerEntityId");
         workerRequiresIcyPermission = compound.getBoolean("WorkerRequiresIcyPermission")
@@ -570,10 +583,11 @@ public class AnimalPowerEngine {
             if (Float.isFinite(savedLimit)) attachmentRadiusLimit = Math.max(WorkerStats.MIN_MOVEMENT_RADIUS,
                     Math.min(WorkerStats.MAX_MOVEMENT_RADIUS, savedLimit));
         }
-        if (compound.contains("AttachmentOutputMultiplier")) {
-            float savedMultiplier = compound.getFloat("AttachmentOutputMultiplier");
-            if (Float.isFinite(savedMultiplier) && savedMultiplier > 0.0f) attachmentOutputMultiplier = savedMultiplier;
-        }
+        // Old saves captured one shared multiplier. Preserve that exact historical
+        // contract; do not retroactively apply datapack or stock-profile changes.
+        attachmentOutputMultiplier = savedAttachmentFactor(compound, "AttachmentOutputMultiplier", 1.0f);
+        attachmentRpmMultiplier = savedAttachmentFactor(compound, "AttachmentRpmMultiplier", attachmentOutputMultiplier);
+        attachmentStressMultiplier = savedAttachmentFactor(compound, "AttachmentStressMultiplier", attachmentOutputMultiplier);
         if (compound.contains("RedstoneMode")) {
             String modeStr = compound.getString("RedstoneMode");
             for (RedstoneMode mode : RedstoneMode.values()) {
@@ -715,6 +729,8 @@ public class AnimalPowerEngine {
         this.attachmentProfileId = attachment.id().toString();
         this.attachmentRadiusLimit = attachment.maxWorkingRadius();
         this.attachmentOutputMultiplier = attachment.outputMultiplier();
+        this.attachmentRpmMultiplier = attachment.rpmMultiplier();
+        this.attachmentStressMultiplier = attachment.stressMultiplier();
         WorkerAttachmentControl.markAttached(
                 worker, host.pos(), crankInstanceUuid, attachment, attachmentStack, attachmentItemConsumed);
         this.cachedWorkerMob = worker;
@@ -779,8 +795,8 @@ public class AnimalPowerEngine {
         }
 
         this.workerEligible = true;
-        this.effectiveBaseRpm = profile.effectiveRpm() * attachmentOutputMultiplier;
-        this.effectiveBaseStress = profile.effectiveStressCapacity() * attachmentOutputMultiplier;
+        this.effectiveBaseRpm = profile.effectiveRpm() * attachmentRpmMultiplier;
+        this.effectiveBaseStress = profile.effectiveStressCapacity() * attachmentStressMultiplier;
         this.workerRadius = machinePolicy.workingRadius(profile.baseStats().movementRadius(), attachmentRadiusLimit);
         this.effectiveBaseRpm *= Math.max(0, 1 + profile.healthBonusPercent() * rules().healthToRpm() / 100);
         this.effectiveBaseStress *= Math.max(0, 1 + profile.speedBonusPercent() * rules().speedToStress() / 100);
@@ -1000,6 +1016,8 @@ public class AnimalPowerEngine {
         this.attachmentProfileId = "createhorsepower:legacy_vanilla_leash";
         this.attachmentRadiusLimit = WorkerStats.MAX_MOVEMENT_RADIUS;
         this.attachmentOutputMultiplier = 1.0f;
+        this.attachmentRpmMultiplier = 1.0f;
+        this.attachmentStressMultiplier = 1.0f;
         this.missingWorkerTicks = 0;
         this.statRefreshTimer = 0;
         this.nextWorkStartRetryTick = 0;

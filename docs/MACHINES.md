@@ -44,7 +44,7 @@ W W C W W
 
 Use 2 brass sheets (B), 5 logs from the Minecraft logs tag (W), 4 large cogwheels (G), 1 shaft (S), 1 Horse Crank (C), 1 mechanical bearing (M) and 3 andesite casings (A). The recipe yields one gin. For recipe overrides use the ID `createhorsepower:horse_gin` under `data/createhorsepower/recipes/` on Forge or `data/createhorsepower/recipe/` on NeoForge.
 
-The harness works on both machines. The yoke accepts only a gin and multiplies its individual worker's base RPM and stress by 1.15. Ordinary leads are supported on both. Override the built-in `work_harness.json` or `yoke.json` under `data/createhorsepower/createhorsepower/attachment_profiles/` to customize those rules. Profile data is captured when attaching. Detach and reattach after changing attachment rules.
+The Work Harness works on both machines. By default it multiplies its individual worker's base stress capacity by 1.10 without changing RPM. The Draft Yoke accepts only a Gin and multiplies its individual worker's base RPM and stress by 1.15. Ordinary leads are supported on both. Override the built-in `work_harness.json` or `yoke.json` under `data/createhorsepower/createhorsepower/attachment_profiles/` to customize those rules. Profile data is captured when attaching. Detach and reattach after changing attachment rules, or when upgrading an existing previously attached stock harness from the old no-bonus version. Older saved shared multipliers retain their original captured behavior.
 
 ## Customizing a pack
 

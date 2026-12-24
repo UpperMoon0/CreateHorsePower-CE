@@ -29,6 +29,8 @@ class AttachmentProfileReloadListenerTest {
         assertFalse(profile.consumeOnAttach());
         assertTrue(profile.dropOnDetach());
         assertEquals(1.0f, profile.outputMultiplier());
+        assertEquals(1.0f, profile.rpmMultiplier());
+        assertEquals(1.0f, profile.stressMultiplier());
         assertTrue(profile.workers().isEmpty());
         assertTrue(profile.workerTags().isEmpty());
         assertTrue(profile.machines().isEmpty());
@@ -62,6 +64,30 @@ class AttachmentProfileReloadListenerTest {
             assertTrue(profile.consumeOnAttach());
             assertFalse(profile.dropOnDetach());
             assertEquals(1.25f, profile.outputMultiplier());
+            assertEquals(1.25f, profile.rpmMultiplier());
+            assertEquals(1.25f, profile.stressMultiplier());
+        }
+    }
+
+    @Test
+    void independentChannelsOverrideOnlyTheirOwnLegacyDefault() {
+        var stress = parse("example:stress", "{\"items\":[\"minecraft:lead\"],\"stress_multiplier\":1.10}");
+        assertEquals(1f, stress.rpmMultiplier());
+        assertEquals(1.10f, stress.stressMultiplier());
+        var both = parse("example:both", "{\"items\":[\"minecraft:lead\"],\"output_multiplier\":1.5,\"rpm_multiplier\":0.9}");
+        assertEquals(0.9f, both.rpmMultiplier());
+        assertEquals(1.5f, both.stressMultiplier());
+        var split = parse("example:split", "{\"items\":[\"minecraft:lead\"],\"output_multiplier\":1.5,\"rpm_multiplier\":1.0,\"stress_multiplier\":1.10}");
+        assertEquals(1f, split.rpmMultiplier());
+        assertEquals(1.10f, split.stressMultiplier());
+    }
+
+    @Test
+    void invalidIndependentFactorsFailTheReloadBoundary() {
+        for (String value : List.of("0", "-1", "1e100", "\"1.1\"", "null")) {
+            String json = "{\"items\":[\"minecraft:lead\"],\"stress_multiplier\":" + value + "}";
+            assertThrows(IllegalStateException.class, () -> parseAll("example:bad_stress", json));
+            assertThrows(IllegalStateException.class, () -> parseAll("example:bad_rpm", json.replace("stress_multiplier", "rpm_multiplier")));
         }
     }
 

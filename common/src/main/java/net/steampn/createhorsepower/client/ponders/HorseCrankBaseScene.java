@@ -43,8 +43,8 @@ public class HorseCrankBaseScene {
     private static final double CRANK_RADIUS = 2.5;
     private static final double WALK_SPEED = 2.0;
     private static final ItemStack LEAD = new ItemStack(Items.LEAD);
-    static final String CRANK_HARNESS_TEXT = "Work Harness: right-click an animal, then the crank. No extra lead needed.";
-    static final String GIN_HARNESS_TEXT = "Work Harness: select animal, then hub. Click the animal again to cancel.";
+    static final String CRANK_HARNESS_TEXT = "Work Harness: select animal, then crank. 1.10x SU, same RPM; no lead needed.";
+    static final String GIN_HARNESS_TEXT = "Work Harness: select animal, then hub. 1.10x SU, same RPM. Click again to cancel.";
     static final String GIN_YOKE_TEXT = "Draft Yoke: select animal, then Gin. Worker RPM and stress multiply by 1.15.";
 
     private static Selection floor(SceneBuildingUtil util, BlockPos hub, int edge) {

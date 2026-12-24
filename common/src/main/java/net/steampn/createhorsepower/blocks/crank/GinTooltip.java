@@ -44,6 +44,8 @@ public final class GinTooltip {
             if (arms[i].getWorkerUuid() == null) continue;
             var worker = arms[i].ginTooltipWorker();
             worker.putInt("Slot", i + 1);
+            worker.putFloat("AttachmentRpmMultiplier", arms[i].attachmentRpmMultiplier());
+            worker.putFloat("AttachmentStressMultiplier", arms[i].attachmentStressMultiplier());
             workers.add(worker);
         }
         tag.put("Workers", workers);
@@ -73,6 +75,26 @@ public final class GinTooltip {
                 : status(status);
         lines.add(Component.translatable(PREFIX + "workers_status", tag.getInt("Occupied"),
                 tag.getInt("Slots"), statusText.withStyle(color(status))).withStyle(ChatFormatting.GRAY));
+        var workers = tag.getList("Workers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < workers.size(); i++) {
+            var worker = workers.getCompound(i);
+            String workerState = worker.getString("Status");
+            String name = worker.getString("Name");
+            var nameText = name.isBlank() ? Component.translatable(PREFIX + "unknown_worker") : Component.literal(shortName(name));
+            lines.add(Component.translatable(PREFIX + "slot", worker.getInt("Slot"), nameText,
+                    status(workerState).withStyle(color(workerState)),
+                    attachment(worker))
+                    .withStyle(ChatFormatting.GRAY));
+            if (advanced) {
+                if (includeCapacity && workerState.equals("rest") && worker.getInt("RestTicks") > 0)
+                    lines.add(Component.translatable(PREFIX + "rest_remaining",
+                            decimal(worker.getInt("RestTicks") / 20f)).withStyle(ChatFormatting.YELLOW));
+                for (String trait : TRAITS) addModifier(lines, worker, trait);
+            } else if (worker.contains("Fatigue", Tag.TAG_FLOAT) && worker.getFloat("Fatigue") < 0.995f) {
+                lines.add(Component.translatable(PREFIX + "fatigue",
+                        Math.round(worker.getFloat("Fatigue") * 100)).withStyle(ChatFormatting.YELLOW));
+            }
+        }
         lines.add((includeCapacity
                 ? Component.translatable(PREFIX + "output", decimal(tag.getFloat("Rpm")), decimal(tag.getFloat("Stress")))
                 : Component.translatable(PREFIX + "speed", decimal(tag.getFloat("Rpm")))).withStyle(ChatFormatting.AQUA));
@@ -85,28 +107,45 @@ public final class GinTooltip {
             lines.add(Component.translatable(PREFIX + "comparator",
                     Component.translatable(PREFIX + "comparator." + tag.getString("Comparator")),
                     tag.getInt("Signal")).withStyle(ChatFormatting.DARK_GRAY));
-
-        var workers = tag.getList("Workers", Tag.TAG_COMPOUND);
-        for (int i = 0; i < workers.size(); i++) {
-            var worker = workers.getCompound(i);
-            String workerState = worker.getString("Status");
-            String name = worker.getString("Name");
-            var nameText = name.isBlank() ? Component.translatable(PREFIX + "unknown_worker") : Component.literal(shortName(name));
-            lines.add(Component.translatable(PREFIX + "slot", worker.getInt("Slot"), nameText,
-                    status(workerState).withStyle(color(workerState)),
-                    Component.translatable(PREFIX + "attachment." + worker.getString("Attachment")))
-                    .withStyle(ChatFormatting.GRAY));
-            if (advanced) {
-                if (includeCapacity && workerState.equals("rest") && worker.getInt("RestTicks") > 0)
-                    lines.add(Component.translatable(PREFIX + "rest_remaining",
-                            decimal(worker.getInt("RestTicks") / 20f)).withStyle(ChatFormatting.YELLOW));
-                for (String trait : TRAITS) addModifier(lines, worker, trait);
-            } else if (worker.contains("Fatigue", Tag.TAG_FLOAT) && worker.getFloat("Fatigue") < 0.995f) {
-                lines.add(Component.translatable(PREFIX + "fatigue",
-                        Math.round(worker.getFloat("Fatigue") * 100)).withStyle(ChatFormatting.YELLOW));
-            }
-        }
         return lines;
+    }
+
+    private static Component attachment(CompoundTag worker) {
+        return attachmentBonus(worker).orElseGet(() -> Component.translatable(PREFIX + "attachment." + worker.getString("Attachment")));
+    }
+
+    /** Used by both Gin worker slots and single Crank Jade. A neutral attachment needs no extra Crank row. */
+    public static java.util.Optional<Component> attachmentBonus(CompoundTag worker) {
+        String mode = worker.getString("Attachment");
+        if (mode.isBlank()) return java.util.Optional.empty();
+        var attachment = Component.translatable(PREFIX + "attachment." + mode);
+        float rpm = worker.contains("AttachmentRpmMultiplier", Tag.TAG_FLOAT)
+                ? worker.getFloat("AttachmentRpmMultiplier") : 1;
+        float stress = worker.contains("AttachmentStressMultiplier", Tag.TAG_FLOAT)
+                ? worker.getFloat("AttachmentStressMultiplier") : 1;
+        if (!Float.isFinite(rpm)) rpm = 1;
+        if (!Float.isFinite(stress)) stress = 1;
+        boolean rpmChanged = Math.abs(rpm - 1f) >= .00005f;
+        boolean stressChanged = Math.abs(stress - 1f) >= .00005f;
+        if (!rpmChanged && !stressChanged) return java.util.Optional.empty();
+
+        Component bonus;
+        if (rpmChanged && stressChanged) {
+            String rpmText = adjustment(rpm);
+            String stressText = adjustment(stress);
+            bonus = rpmText.equals(stressText)
+                    ? Component.translatable(PREFIX + "attachment_bonus.both", rpmText)
+                    : Component.translatable(PREFIX + "attachment_bonus.mixed", rpmText, stressText);
+        } else if (rpmChanged) {
+            bonus = Component.translatable(PREFIX + "attachment_bonus.rpm", adjustment(rpm));
+        } else {
+            bonus = Component.translatable(PREFIX + "attachment_bonus.su", adjustment(stress));
+        }
+        return java.util.Optional.of(attachment.append(Component.literal(" ")).append(bonus.copy().withStyle(ChatFormatting.AQUA)));
+    }
+
+    private static String adjustment(float factor) {
+        return (factor >= 1f ? "+" : "-") + decimal(Math.abs(factor - 1f) * 100f) + "%";
     }
 
     private static void addModifier(List<Component> lines, CompoundTag data, String key) {

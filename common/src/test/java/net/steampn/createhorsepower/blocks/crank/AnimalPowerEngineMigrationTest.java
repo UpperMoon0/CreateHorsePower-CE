@@ -95,6 +95,40 @@ class AnimalPowerEngineMigrationTest {
     }
 
     @Test
+    void attachmentFactorsRoundTripAndLegacySharedValuesFallbackWithoutMigrationDrift() {
+        var engine = new AnimalPowerEngine(new FakeHost(), RedstoneMode.IGNORE,
+                new AnimalPowerMachinePolicy(ResourceLocation.tryParse("createhorsepower:horse_crank"),1));
+        var old = new CompoundTag();
+        old.putFloat("AttachmentOutputMultiplier", 1.25f);
+        engine.read(old,false);
+        assertEquals(1.25f,engine.attachmentRpmMultiplier());
+        assertEquals(1.25f,engine.attachmentStressMultiplier());
+        var split = old.copy();
+        split.putFloat("AttachmentRpmMultiplier",1f);
+        split.putFloat("AttachmentStressMultiplier",1.1f);
+        engine.read(split,false);
+        assertEquals(1f,engine.attachmentRpmMultiplier());
+        assertEquals(1.1f,engine.attachmentStressMultiplier());
+        var saved=new CompoundTag();
+        engine.write(saved,false);
+        assertEquals(1.25f,saved.getFloat("AttachmentOutputMultiplier"));
+        assertEquals(1f,saved.getFloat("AttachmentRpmMultiplier"));
+        assertEquals(1.1f,saved.getFloat("AttachmentStressMultiplier"));
+        engine.read(saved,true);
+        assertEquals(1f,engine.attachmentRpmMultiplier());
+        assertEquals(1.1f,engine.attachmentStressMultiplier());
+        var invalid = old.copy();
+        invalid.putFloat("AttachmentRpmMultiplier",Float.NaN);
+        invalid.putFloat("AttachmentStressMultiplier",0f);
+        engine.read(invalid,true);
+        assertEquals(1.25f,engine.attachmentRpmMultiplier());
+        assertEquals(1.25f,engine.attachmentStressMultiplier());
+        engine.read(new CompoundTag(),true);
+        assertEquals(1f,engine.attachmentRpmMultiplier());
+        assertEquals(1f,engine.attachmentStressMultiplier());
+    }
+
+    @Test
     void multiWorkerPolicyFailsFastUntilLifecycleSemanticsExist() {
         ResourceLocation machineId = ResourceLocation.tryParse("createhorsepower:future_multi_worker_machine");
         assertNotNull(machineId);

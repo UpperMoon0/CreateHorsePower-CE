@@ -248,11 +248,15 @@ Attachment behavior can be defined on **both loaders** without Java under:
   "machines": ["createhorsepower:horse_crank"],
   "consume_on_attach": true,
   "drop_on_detach": true,
-  "output_multiplier": 1.0
+  "output_multiplier": 1.0,
+  "rpm_multiplier": 1.0,
+  "stress_multiplier": 1.1
 }
 ```
 
 `mode` accepts `vanilla_leash`, `harness`, `yoke`, or `virtual_tether`. CE provides leads, work harnesses and gin yokes. Packs can supply additional items for any backend.
+
+`output_multiplier` is the legacy shared default for both base RPM and base stress. Optional positive finite `rpm_multiplier` and `stress_multiplier` independently override their respective channel (they do not multiply the shared default again). Stock Work Harness uses 1.0 RPM and 1.10 stress; stock Draft Yoke uses the existing shared 1.15 on Gin only. Both effective factors are captured on attach, saved/synced, and reported as the actual attachment bonus in Jade. Older saves with only the shared field preserve both old values; reattach to apply newer profile rules.
 
 Selectors are deterministic: exact `items` beat `item_tags`; within the same selector class, higher `priority` wins and ties are broken by profile ID. `workers`/`worker_tags` and `machines` are allowlists; an empty allowlist means unrestricted. Invalid profiles fail the datapack reload with the profile ID in the error.
 
@@ -260,7 +264,7 @@ Optional `durability_work_ticks` is a nonnegative integer (default `0`, disabled
 
 The existing `#createhorsepower:attachment_items` / `#createhorsepower:worker_leashes` path remains a compatibility fallback. Items that have no explicit profile but are in those tags use the legacy `vanilla_leash` backend, are not consumed, and retain the existing fence-knot behavior.
 
-For non-vanilla backends, the current Horse Crank interaction intentionally preserves the established worker-selection UX: the target mob is first leashed to the player, then use the configured attachment item on the Horse Crank. CHP releases that temporary selection leash and persists its own attachment ownership marker. Detach/orphan recovery only cleans the backend recorded by CHP; it does not remove unrelated current leashes.
+Built-in Work Harness and Draft Yoke support direct two-click selection: right-click the animal with the equipment, then the compatible machine. The original player-held-lead selection remains compatible with configured non-vanilla attachment items. CHP releases a temporary selection leash only when it is actually present and persists its own attachment ownership marker. Detach/orphan recovery only cleans the backend recorded by CHP; it does not remove unrelated current leashes.
 ### Entity Tags
 
 - `#createhorsepower:workers/small`

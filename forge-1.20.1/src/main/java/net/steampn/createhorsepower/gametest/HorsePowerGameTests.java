@@ -49,6 +49,16 @@ public final class HorsePowerGameTests {
     private HorsePowerGameTests() {}
 
 
+    @GameTest(template = "kinetic_network", batch = "chp_harness_bonus_crank", timeoutTicks = 120)
+    public static void harnessBoostsCrankStressOnly(GameTestHelper helper) {
+        HarnessBonusScenario.run(helper, helper.makeMockSurvivalPlayer(), false);
+    }
+
+    @GameTest(template = "kinetic_network", batch = "chp_harness_bonus_gin", timeoutTicks = 120)
+    public static void harnessBoostsGinStressOnly(GameTestHelper helper) {
+        HarnessBonusScenario.run(helper, helper.makeMockSurvivalPlayer(), true);
+    }
+
     @GameTest(template = "kinetic_network", batch = "chp_direct_equipment", timeoutTicks = 100)
     public static void directEquipmentSelection(GameTestHelper helper) {
         AttachmentSelectionScenario.run(helper, helper.makeMockSurvivalPlayer(), helper.makeMockSurvivalPlayer());

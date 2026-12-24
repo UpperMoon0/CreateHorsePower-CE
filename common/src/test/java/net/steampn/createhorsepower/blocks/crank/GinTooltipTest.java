@@ -54,12 +54,12 @@ class GinTooltipTest {
         assertEquals(4, contents(lines.get(0)).getArgs()[0]);
         assertEquals(4, contents(lines.get(0)).getArgs()[1]);
         assertEquals(PREFIX + "status.working", key((Component) contents(lines.get(0)).getArgs()[2]));
-        assertEquals(PREFIX + "output", key(lines.get(1)));
-        assertArrayEquals(new Object[]{"6.25", "9259.69"}, contents(lines.get(1)).getArgs());
-        assertEquals(PREFIX + "efficiency", key(lines.get(2)));
-        assertEquals("tooltip.createhorsepower.goggles.redstone_mode", key(lines.get(3)));
+        assertEquals(PREFIX + "output", key(lines.get(5)));
+        assertArrayEquals(new Object[]{"6.25", "9259.69"}, contents(lines.get(5)).getArgs());
+        assertEquals(PREFIX + "efficiency", key(lines.get(6)));
+        assertEquals("tooltip.createhorsepower.goggles.redstone_mode", key(lines.get(7)));
         for (int i = 0; i < 4; i++) {
-            var slot = contents(lines.get(4 + i));
+            var slot = contents(lines.get(1 + i));
             assertEquals(PREFIX + "slot", slot.getKey());
             assertEquals(i + 1, slot.getArgs()[0]);
             assertEquals("Horse", ((Component) slot.getArgs()[1]).getString());
@@ -68,7 +68,8 @@ class GinTooltipTest {
         }
         var detailed = GinTooltip.lines(data, true, true);
         assertEquals(9, detailed.size(), "Only comparator is added for default modifiers");
-        assertEquals(PREFIX + "comparator", key(detailed.get(4)));
+        assertEquals(PREFIX + "comparator", key(detailed.get(8)));
+        for (int i = 1; i <= 4; i++) assertEquals(PREFIX + "slot", key(detailed.get(i)));
     }
 
     @Test void absentAndEmptySnapshotsDoNotInventWorkerState() {
@@ -89,13 +90,66 @@ class GinTooltipTest {
         worker.putFloat("Rpm", 1.5f);
         worker.putFloat("Fatigue", .75f);
         var compact = GinTooltip.lines(data, false, true);
-        assertEquals(PREFIX + "status.rest", key((Component) contents(compact.get(4)).getArgs()[2]));
-        assertEquals(PREFIX + "attachment.harness", key((Component) contents(compact.get(4)).getArgs()[3]));
-        assertEquals(PREFIX + "fatigue", key(compact.get(5)));
+        assertEquals(PREFIX + "status.rest", key((Component) contents(compact.get(1)).getArgs()[2]));
+        assertEquals(PREFIX + "attachment.harness", key((Component) contents(compact.get(1)).getArgs()[3]));
+        assertEquals(PREFIX + "fatigue", key(compact.get(2)));
+        assertEquals(PREFIX + "output", key(compact.get(3)));
         var advanced = GinTooltip.lines(data, true, true);
         assertEquals(List.of(PREFIX + "rest_remaining", PREFIX + "modifier.rpm", PREFIX + "modifier.fatigue"),
-                advanced.subList(6, advanced.size()).stream().map(GinTooltipTest::key).toList());
-        assertEquals("3", contents(advanced.get(6)).getArgs()[0]);
+                advanced.subList(2, 5).stream().map(GinTooltipTest::key).toList());
+        assertEquals("3", contents(advanced.get(2)).getArgs()[0]);
+        assertEquals(PREFIX + "output", key(advanced.get(5)));
+    }
+
+    @Test void attachmentRowsUseActualIndependentModifiersAndHideNeutralValues() {
+        var data = observation("working", 4);
+        var workers = data.getList("Workers", 10);
+        workers.getCompound(0).putString("Attachment", "vanilla_leash");
+        workers.getCompound(1).putString("Attachment", "harness");
+        workers.getCompound(1).putFloat("AttachmentRpmMultiplier", 1f);
+        workers.getCompound(1).putFloat("AttachmentStressMultiplier", 1.10f);
+        workers.getCompound(2).putString("Attachment", "yoke");
+        workers.getCompound(2).putFloat("AttachmentRpmMultiplier", 1.15f);
+        workers.getCompound(2).putFloat("AttachmentStressMultiplier", 1.15f);
+        workers.getCompound(3).putString("Attachment", "virtual_tether");
+        workers.getCompound(3).putFloat("AttachmentRpmMultiplier", .95f);
+        workers.getCompound(3).putFloat("AttachmentStressMultiplier", 1.20f);
+        for (boolean includeCapacity : new boolean[]{false, true}) {
+            var lines = GinTooltip.lines(data, false, includeCapacity);
+            var neutral = (Component) contents(lines.get(1)).getArgs()[3];
+            assertTrue(neutral.getSiblings().isEmpty());
+            assertBonus(lines.get(2), "harness", "su", "+10%");
+            assertBonus(lines.get(3), "yoke", "both", "+15%");
+            assertBonus(lines.get(4), "virtual_tether", "mixed", "-5%", "+20%");
+            assertEquals(PREFIX + (includeCapacity ? "output" : "speed"), key(lines.get(5)));
+        }
+        workers.getCompound(3).putFloat("AttachmentStressMultiplier", 1f);
+        assertBonus(GinTooltip.lines(data, false, true).get(4), "virtual_tether", "rpm", "-5%");
+    }
+
+    @Test void sharedCrankAttachmentBonusOmittedForNeutralOrMissingValues() {
+        var data = new CompoundTag();
+        assertTrue(GinTooltip.attachmentBonus(data).isEmpty());
+        data.putString("Attachment", "vanilla_leash");
+        assertTrue(GinTooltip.attachmentBonus(data).isEmpty());
+        data.putFloat("AttachmentRpmMultiplier", 1f);
+        data.putFloat("AttachmentStressMultiplier", 1f);
+        assertTrue(GinTooltip.attachmentBonus(data).isEmpty());
+        data.putString("Attachment", "harness");
+        data.putFloat("AttachmentStressMultiplier", 1.1f);
+        var attachment = GinTooltip.attachmentBonus(data).orElseThrow();
+        assertEquals(PREFIX + "attachment.harness", key(attachment));
+        assertEquals(PREFIX + "attachment_bonus.su", key(attachment.getSiblings().get(1)));
+        assertArrayEquals(new Object[]{"+10%"}, contents(attachment.getSiblings().get(1)).getArgs());
+    }
+
+    private static void assertBonus(Component slot, String mode, String bonusKey, String... args) {
+        var attachment = (Component) contents(slot).getArgs()[3];
+        assertEquals(PREFIX + "attachment." + mode, key(attachment));
+        assertEquals(2, attachment.getSiblings().size());
+        var bonus = contents(attachment.getSiblings().get(1));
+        assertEquals(PREFIX + "attachment_bonus." + bonusKey, bonus.getKey());
+        assertArrayEquals(args, bonus.getArgs());
     }
 
     @Test void allStructureMessagesUseLocalizableStableStatus() {

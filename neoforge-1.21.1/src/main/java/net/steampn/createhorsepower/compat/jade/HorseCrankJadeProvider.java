@@ -39,6 +39,11 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
         data.putBoolean("ScriptVetoed", crank.isScriptVetoed());
         data.putBoolean("IsWorking", crank.isWorking());
         data.putString("WorkerName", crank.getCachedWorkerName());
+        if (hasWorker) {
+            data.putString("Attachment", crank.engine().attachmentMode().serializedName());
+            data.putFloat("AttachmentRpmMultiplier", crank.engine().attachmentRpmMultiplier());
+            data.putFloat("AttachmentStressMultiplier", crank.engine().attachmentStressMultiplier());
+        }
         data.putFloat("SpeedBonus", crank.getSpeedBonusPercent());
         data.putFloat("HealthBonus", crank.getHealthBonusPercent());
         data.putInt("Efficiency", (int) crank.getEfficiencyPercent());
@@ -82,8 +87,14 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
         }
 
         String workerName = data.getString("WorkerName");
+        var attachmentBonus = GinTooltip.attachmentBonus(data);
         if (!workerName.isEmpty()) {
-            tooltip.add(Component.translatable("tooltip.createhorsepower.goggles.worker", workerName).withStyle(ChatFormatting.WHITE));
+            tooltip.add((attachmentBonus.isPresent()
+                    ? Component.translatable("tooltip.createhorsepower.goggles.worker_with_attachment", workerName, attachmentBonus.get())
+                    : Component.translatable("tooltip.createhorsepower.goggles.worker", workerName)).withStyle(ChatFormatting.WHITE));
+        } else {
+            attachmentBonus.ifPresent(attachment -> tooltip.add(
+                    Component.translatable("tooltip.createhorsepower.goggles.attachment", attachment).withStyle(ChatFormatting.GRAY)));
         }
 
         int eff = data.getInt("Efficiency");

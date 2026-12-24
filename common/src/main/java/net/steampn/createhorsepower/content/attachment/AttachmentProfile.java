@@ -26,8 +26,21 @@ public record AttachmentProfile(
         boolean consumeOnAttach,
         boolean dropOnDetach,
         float outputMultiplier,
-        int durabilityWorkTicks
+        int durabilityWorkTicks,
+        float rpmMultiplier,
+        float stressMultiplier
 ) {
+    /** Legacy shared-output constructor; preserve existing callers and datapacks. */
+    public AttachmentProfile(ResourceLocation id, int priority, Set<ResourceLocation> items,
+                             Set<ResourceLocation> itemTags, AttachmentMode mode, float maxWorkingRadius,
+                             Set<ResourceLocation> workers, Set<ResourceLocation> workerTags,
+                             Set<ResourceLocation> machines, boolean consumeOnAttach, boolean dropOnDetach,
+                             float outputMultiplier, int durabilityWorkTicks) {
+        this(id, priority, items, itemTags, mode, maxWorkingRadius, workers, workerTags,
+                machines, consumeOnAttach, dropOnDetach, outputMultiplier, durabilityWorkTicks,
+                outputMultiplier, outputMultiplier);
+    }
+
     public AttachmentProfile(ResourceLocation id, int priority, Set<ResourceLocation> items,
                              Set<ResourceLocation> itemTags, AttachmentMode mode, float maxWorkingRadius,
                              Set<ResourceLocation> workers, Set<ResourceLocation> workerTags,
@@ -46,6 +59,8 @@ public record AttachmentProfile(
         machines = Set.copyOf(machines);
         WorkerStats.validateRadius(maxWorkingRadius);
         WorkerStats.validatePositiveFinite(outputMultiplier, "attachment output_multiplier");
+        WorkerStats.validatePositiveFinite(rpmMultiplier, "attachment rpm_multiplier");
+        WorkerStats.validatePositiveFinite(stressMultiplier, "attachment stress_multiplier");
         if (durabilityWorkTicks < 0 || (durabilityWorkTicks > 0
                 && (!consumeOnAttach || (mode != AttachmentMode.HARNESS && mode != AttachmentMode.YOKE)))) {
             throw new IllegalArgumentException("durability_work_ticks must be nonnegative and requires a consuming harness or yoke");

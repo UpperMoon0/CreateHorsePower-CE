@@ -41,6 +41,11 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
             assert profile["items"] == ["createhorsepower:" + name]
             assert profile["consume_on_attach"] and profile["drop_on_detach"]
             assert ("createhorsepower:horse_crank" in profile["machines"]) == (name == "work_harness")
+            if name == "work_harness":
+                assert profile["output_multiplier"] == 1 and profile["stress_multiplier"] == 1.1
+                assert profile.get("rpm_multiplier", 1) == 1
+            else:
+                assert profile["output_multiplier"] == 1.15
             assert "createhorsepower:horse_gin" in profile["machines"]
     assert f"{data}{loot}/blocks/horse_gin.json" in names
     assert f"{assets}blockstates/horse_gin.json" in names
@@ -107,7 +112,7 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
         assert all(f"tooltip.createhorsepower.attachment.{key}" in translations
                    for key in ("harness.default", "yoke.default", "use", "selected_worker", "selection_cancelled",
                                "selection_invalid", "selection_unavailable", "selection_too_far", "select_first", "wrong_machine"))
-        assert translations["createhorsepower.ponder.horse_crank.text_5"].startswith("Work Harness: right-click")
+        assert translations["createhorsepower.ponder.horse_crank.text_5"].startswith("Work Harness: select")
         for key in ("harness.default", "yoke.default", "use"):
             assert len(translations[f"tooltip.createhorsepower.attachment.{key}"]) <= 40, f"Verbose equipment tooltip: {key}"
         assert translations["createhorsepower.ponder.horse_gin.text_7"].startswith("Work Harness: select")

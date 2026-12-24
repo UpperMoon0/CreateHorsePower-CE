@@ -39,7 +39,9 @@ class AttachmentItemTooltipTest {
         assertProfile(harness, "harness", Set.of("createhorsepower:horse_crank", "createhorsepower:horse_gin"), 1f);
         assertProfile(yoke, "yoke", Set.of("createhorsepower:horse_gin"), 1.15f);
         var locale = load("/assets/createhorsepower/lang/en_us.json");
-        assertEquals("Default: lead-free Crank / Gin tether", locale.get(PREFIX + "harness.default").getAsString());
+        assertEquals("Default: Crank / Gin, 1.10x SU", locale.get(PREFIX + "harness.default").getAsString());
+        assertEquals(1.1f, harness.get("stress_multiplier").getAsFloat(), .0001f);
+        assertFalse(harness.has("rpm_multiplier"));
         assertEquals("Default: Gin only, 1.15x RPM & SU", locale.get(PREFIX + "yoke.default").getAsString());
         assertEquals("Right-click animal, then hub.", locale.get(PREFIX + "use").getAsString());
     }
