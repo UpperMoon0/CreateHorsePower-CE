@@ -62,6 +62,10 @@ def ALLOWED_ADAPTERS = [
         'net/steampn/createhorsepower/gametest/WelfareFatigueGameTests.java',
         // Loader-specific GameTest registration annotations; shared scenario remains in common.
         'net/steampn/createhorsepower/gametest/AttachmentDurabilityGameTests.java',
+        'net/steampn/createhorsepower/gametest/GinHitboxGameTests.java',
+        // Forge canReach/getBlockReach vs NeoForge canInteractWithBlock/blockInteractionRange.
+        'net/steampn/createhorsepower/mixin/GinUsePacketMixin.java',
+        'net/steampn/createhorsepower/mixin/GinBreakPacketMixin.java',
         'net/steampn/createhorsepower/gametest/IcyCompatibilityGameTests.java',
         'net/steampn/createhorsepower/gametest/IcyRestartEvents.java',
         // Loader-specific GameTest annotations and exact Bionics version checks.

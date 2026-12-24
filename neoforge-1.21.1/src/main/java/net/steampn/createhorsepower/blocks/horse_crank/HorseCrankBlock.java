@@ -31,6 +31,10 @@ public class HorseCrankBlock extends AbstractHorseCrankBlock implements IBE<Hors
         super(properties);
     }
 
+    public HorseCrankBlock(Properties properties, boolean gin) {
+        super(properties, gin);
+    }
+
     @Override
     protected boolean isPathfindable(BlockState state, PathComputationType pathComputationType) {
         return false;

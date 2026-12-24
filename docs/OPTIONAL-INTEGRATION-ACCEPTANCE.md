@@ -81,3 +81,7 @@ unchanged live network RPM and capacity, restored AI/ownership on independent
 detach and zero residual power after the last detach. Preserve the native
 client log, `natural-player-chunks.properties` and
 `natural-player-chunk-summary.json` in the isolated evidence directory.
+
+### Rigid Gin part collision and selection
+
+The same vanilla integrated-player restart launcher also verifies model-aligned hitboxes and secure controller interaction. The rigid geometry is derived from the actual shared model cuboids and renderer offsets; ray intersections use oriented cuboids and collision uses a fine, conservative 1/16-block grid only for intersecting rigid parts. Flexible traces and vanilla leads are not solid, so workers can continue their orbit. The native game tests verify side-on outer-arm selection without traversing the hub cell, empty gaps, foreground occlusion, physical entity motion, owner removal and the neighboring machine's canonical identity. The actual connected-client fixture additionally verifies the rotating arm before and after natural unloading, no stale indexed collision while unloaded, an invalid outlying gap click being rejected, and a valid distant wrench interaction and break reaching the owning controller over the ordinary client packet path. No extra chunk tickets, proxy blocks or persistent helper entities are used. A normal interaction's authorization and range remain unchanged.

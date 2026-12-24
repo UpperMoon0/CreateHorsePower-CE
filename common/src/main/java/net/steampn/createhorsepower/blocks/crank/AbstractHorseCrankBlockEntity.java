@@ -46,10 +46,74 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     public boolean sweepMoving(int slot) { return arms[slot].isWorking(); }
 
     public net.minecraft.world.entity.Mob sweepWorker(int slot) {
-        if (arms[slot].getWorkerUuid() == null) return null;
+        if (level == null || arms[slot].getWorkerUuid() == null) return null;
         var entity = level.getEntity(clientIds[slot]);
         return entity instanceof net.minecraft.world.entity.Mob mob && mob.isAlive()
+                && !mob.isRemoved() && mob.getUUID().equals(arms[slot].getWorkerUuid()) ? mob : null;
+    }
+
+    private net.minecraft.world.entity.Mob physicalSweepWorker(int slot) {
+        if (level == null || arms[slot].getWorkerUuid() == null) return null;
+        if (level.isClientSide()) return sweepWorker(slot);
+        var mob = arms[slot].getLoadedWorkerForDiagnostics();
+        return mob != null && mob.isAlive() && !mob.isRemoved()
                 && mob.getUUID().equals(arms[slot].getWorkerUuid()) ? mob : null;
+    }
+
+    private boolean ginIndexed;
+    private GinHitboxes.Geometry cachedGinGeometry;
+    private int cachedGinRadius, cachedGinYokes;
+    private double cachedGinAngle = Double.NaN;
+
+    /** Renderer and physical query use the same current worker-anchored orientation. */
+    public double sweepAngle(float partialTick) {
+        var origin = net.minecraft.world.phys.Vec3.atBottomCenterOf(getBlockPos());
+        double angle = 0;
+        boolean anchored = false;
+        for (int i = 0; i < 4; i++) {
+            var worker = physicalSweepWorker(i);
+            if (worker == null || (anchored && !sweepMoving(i))) continue;
+            var relative = worker.getPosition(partialTick).subtract(origin);
+            angle = Math.atan2(relative.z, relative.x) - i * Math.PI / 2;
+            anchored = true;
+            if (sweepMoving(i)) break;
+        }
+        return angle;
+    }
+
+    public GinHitboxes.Geometry ginGeometry() {
+        int radius = Math.round(16 * sweepRadius()), yokes = 0;
+        for (int i = 0; i < 4; i++) if (physicalSweepWorker(i) != null) yokes |= 1 << i;
+        double angle = sweepAngle(1);
+        if (cachedGinGeometry == null || radius != cachedGinRadius || yokes != cachedGinYokes
+                || Double.compare(angle, cachedGinAngle) != 0) {
+            cachedGinGeometry = GinHitboxes.build(radius, angle, yokes);
+            cachedGinRadius = radius;
+            cachedGinYokes = yokes;
+            cachedGinAngle = angle;
+        }
+        return cachedGinGeometry;
+    }
+
+    @Override
+    public void setLevel(Level level) {
+        GinSpatialIndex.unregister(this);
+        ginIndexed = false;
+        super.setLevel(level);
+        ginIndexed = GinSpatialIndex.register(this);
+    }
+
+    @Override
+    public void invalidate() {
+        GinSpatialIndex.unregister(this);
+        ginIndexed = false;
+        super.invalidate();
+    }
+
+    @Override
+    public void clearRemoved() {
+        super.clearRemoved();
+        ginIndexed = GinSpatialIndex.register(this);
     }
 
     public HorseCrankEngine nearestVacantArm(net.minecraft.world.entity.Mob mob) {
@@ -330,6 +394,7 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     @Override
     public void tick() {
+        if (isGin() && !ginIndexed) ginIndexed = GinSpatialIndex.register(this);
         if (this.level != null && !this.level.isClientSide()) {
             if (needsLoadedGeneratorReconciliation) {
                 needsLoadedGeneratorReconciliation = false;

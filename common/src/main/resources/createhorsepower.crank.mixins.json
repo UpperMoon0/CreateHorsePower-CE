@@ -4,6 +4,6 @@
   "package": "net.steampn.createhorsepower.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "LeashFenceKnotMixin"
+    "LeashFenceKnotMixin", "GinClipContextAccessor", "GinLevelGeometryMixin", "GinUsePacketMixin", "GinBreakPacketMixin"
   ]
 }

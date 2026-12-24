@@ -32,8 +32,15 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
     public static final BooleanProperty MEDIUM_WORKER_STATE = CrankProperties.MEDIUM_WORKER_STATE;
     public static final BooleanProperty LARGE_WORKER_STATE = CrankProperties.LARGE_WORKER_STATE;
 
+    private final boolean gin;
+
     public AbstractHorseCrankBlock(Properties properties) {
+        this(properties, false);
+    }
+
+    public AbstractHorseCrankBlock(Properties properties, boolean gin) {
         super(properties);
+        this.gin = gin;
         registerDefaultState(defaultBlockState()
                 .setValue(HAS_WORKER, false)
                 .setValue(SMALL_WORKER_STATE, false)
@@ -48,6 +55,28 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
 
     @Override
     public @NotNull VoxelShape getShape(@NotNull BlockState state, @NotNull BlockGetter getter, @NotNull BlockPos pos, @NotNull CollisionContext context) {
+        if (!gin)
+            return CHPShapes.HORSE_CRANK;
+        // The actual level raycast tests all rigid parts exactly, without the
+        // broad voxel outline falsely intersecting a neighboring empty cell.
+        if (GinSpatialIndex.vanillaClip()) return GinHitboxes.BASE;
+        var geometry = getter.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be && be.isGin()
+                ? be.ginGeometry() : GinHitboxes.emptyGin();
+        // A player looking at an individual part should outline that rigid
+        // part rather than render a giant 3D voxel grid every frame.
+        if(context instanceof net.minecraft.world.phys.shapes.EntityCollisionContext entityContext
+                && entityContext.getEntity() instanceof net.minecraft.world.entity.player.Player player){
+            var eye=player.getEyePosition();
+            return geometry.outline(eye,eye.add(player.getViewVector(1).scale(14)),pos);
+        }
+        return geometry.shape();
+    }
+
+    @Override
+    public @NotNull VoxelShape getCollisionShape(BlockState state, BlockGetter getter, BlockPos pos, CollisionContext context) {
+        // Other-level accessors and placement checks retain the visible base.
+        // Live Level queries supplement it with the actual rotating assembly.
+        if (gin) return GinHitboxes.BASE;
         return CHPShapes.HORSE_CRANK;
     }
 

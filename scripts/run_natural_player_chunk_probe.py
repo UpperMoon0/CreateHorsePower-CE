@@ -55,7 +55,7 @@ def main() -> None:
 
 def validate_result(result: dict[str, str]) -> None:
     for name, expected in {"status": "PASS", "forcedChunkCount": "0", "ginRemoved": "true",
-                           "receiverRemoved": "true", "reconstructed": "true", "noResidualPower": "true"}.items():
+                           "receiverRemoved": "true", "reconstructed": "true", "noResidualPower": "true", "beforeRotatingPartHit": "true", "afterRotatingPartHit": "true", "unloadedHitboxAbsent": "true", "invalidRemoteHitRejected": "true", "validRemoteUseAccepted": "true", "validRemoteBreakAccepted": "true"}.items():
         if result.get(name) != expected:
             raise RuntimeError(f"Missing acceptance witness {name}: {result}")
     if int(result.get("absentTicks", "0")) < 40 or not result.get("playerUuid"):

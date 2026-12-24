@@ -1,0 +1,49 @@
+package net.steampn.createhorsepower.blocks.crank;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GinHitboxesTest {
+    @Test void sideOnTipAndBeamArePickedWithoutControllerCell() {
+        for(int radius=48;radius<=96;radius+=4) {
+            var geometry=GinHitboxes.build(radius,0,15);
+            double x=radius/16d-.3+.5;
+            var hit=geometry.clip(new Vec3(x,3.3,-2),new Vec3(x,3.3,2),BlockPos.ZERO);
+            assertNotNull(hit,"outer beam/tip at radius "+radius);
+            assertEquals(BlockPos.ZERO,hit.getBlockPos());
+            assertTrue(hit.getLocation().x>2.5);
+            assertNull(geometry.clip(new Vec3(2,3.3,1.7),new Vec3(3,3.3,1.7),BlockPos.ZERO));
+        }
+    }
+
+    @Test void rotatedCrossAndYokesFollowWorkerAngle() {
+        var geometry=GinHitboxes.build(96,Math.PI/4,1);
+        double diagonal=6/Math.sqrt(2)+.5;
+        assertNotNull(geometry.clip(new Vec3(diagonal,3.3,diagonal-1),
+                new Vec3(diagonal,3.3,diagonal+1),BlockPos.ZERO));
+        assertNull(geometry.clip(new Vec3(5,3.3,-1),new Vec3(5,3.3,1.5),BlockPos.ZERO));
+        // Yoke is present only at its loaded sweep. Flexible traces are not solid.
+        var occupied=GinHitboxes.build(72,0,1);
+        var empty=GinHitboxes.build(72,0,0);
+        assertNotNull(occupied.clip(new Vec3(5,2.78,-1),new Vec3(5,2.78,2),BlockPos.ZERO));
+        assertNull(empty.clip(new Vec3(5,2.78,-1),new Vec3(5,2.78,2),BlockPos.ZERO));
+    }
+
+    @Test void collisionVoxelsContainRigidPartsAndNotWalkingRingOrEmptyGaps() {
+        var geometry=GinHitboxes.build(72,0,15);
+        var shape=geometry.shape();
+        assertTrue(Shapes.joinIsNotEmpty(shape,Shapes.create(new AABB(3,3.2,.42,3.2,3.35,.6)),BooleanOp.AND));
+        assertFalse(Shapes.joinIsNotEmpty(shape,Shapes.create(new AABB(3,3.2,1.5,3.2,3.35,1.7)),BooleanOp.AND));
+        assertFalse(Shapes.joinIsNotEmpty(shape,Shapes.create(new AABB(4.5,0,.2,5.5,1.8,.8)),BooleanOp.AND));
+        assertTrue(Shapes.joinIsNotEmpty(shape,Shapes.create(new AABB(.35,2.2,.35,.65,2.4,.65)),BooleanOp.AND));
+        assertSame(shape,geometry.shape(),"Cache the sparse grid for repeated queries");
+        var localOutline=geometry.outline(new Vec3(3.5,3.3,-2),new Vec3(3.5,3.3,2),BlockPos.ZERO);
+        assertTrue(localOutline.bounds().minX>2,"Only outline the selected rigid beam");
+        assertFalse(geometry.collisions(new AABB(4.5,0,.2,5.5,1.8,.8),BlockPos.ZERO).iterator().hasNext());
+    }
+}

@@ -1,6 +1,11 @@
 package net.steampn.createhorsepower.compat;
 
 import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllItems;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
+import net.steampn.createhorsepower.blocks.crank.GinSpatialIndex;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.base.RotatedPillarKineticBlock;
 import net.minecraft.core.BlockPos;
@@ -51,6 +56,9 @@ public final class NaturalPlayerChunkProbe {
     private static int state, ticks, stageTick, absentSince = -1, nextDetach;
     private static float initialRpm, initialCapacity;
     private static boolean done;
+    private static int rejectedAt = -1;
+    private static final Vec3 PACKET_TARGET = Vec3.atBottomCenterOf(GIN).add(4.5,3.3,0);
+    private static final Vec3 PACKET_FEET = Vec3.atBottomCenterOf(GIN).add(7,1.7,-1);
 
     private NaturalPlayerChunkProbe() {}
 
@@ -112,6 +120,7 @@ public final class NaturalPlayerChunkProbe {
                 case 3 -> {
                     if (ticks - stageTick < 30) return;
                     verifyMotion(level, "before");
+                    livePartRay(level, player, "before");
                     EVIDENCE.setProperty("beforeRpm", Float.toString(initialRpm));
                     EVIDENCE.setProperty("beforeCapacity", Float.toString(initialCapacity));
                     move(player, FAR);
@@ -132,6 +141,9 @@ public final class NaturalPlayerChunkProbe {
                     if (absentSince < 0) absentSince = ticks;
                     if (ticks - absentSince < 40) return;
                     EVIDENCE.setProperty("absentTicks", Integer.toString(ticks - absentSince));
+                    require(GinSpatialIndex.collisions(level,new AABB(GIN).inflate(6)).isEmpty(),
+                            "Unloaded Gin left indexed rigid collision");
+                    EVIDENCE.setProperty("unloadedHitboxAbsent", "true");
                     EVIDENCE.setProperty("ginRemoved", "true");
                     EVIDENCE.setProperty("receiverRemoved", "true");
                     EVIDENCE.setProperty("farPlayerX", Integer.toString(player.blockPosition().getX()));
@@ -149,6 +161,7 @@ public final class NaturalPlayerChunkProbe {
                 case 6 -> {
                     if (ticks - stageTick < 30) return;
                     verifyMotion(level, "after");
+                    livePartRay(level, player, "after");
                     float capacity = assertNetwork(level, 4), rpm = receiver(level).getSpeed();
                     require(Math.abs(rpm - initialRpm) < .001f && Math.abs(capacity - initialCapacity) < .1f,
                             "Recovered shaft output/capacity differs from baseline");
@@ -162,7 +175,17 @@ public final class NaturalPlayerChunkProbe {
                     assertNetwork(level, 4 - nextDetach);
                     if (nextDetach == WORKERS.length) {
                         EVIDENCE.setProperty("noResidualPower", "true");
-                        finish("PASS", "Genuine player ticket unload and recovery of four Gin workers");
+                        gin(level).setRedstoneMode(RedstoneMode.IGNORE);
+                        player.getInventory().selected=0;
+                        player.getInventory().setItem(0,new ItemStack(AllItems.WRENCH.get()));
+                        Vec3 eye=PACKET_FEET.add(0,player.getEyeHeight(),0), delta=PACKET_TARGET.subtract(eye);
+                        float yaw=(float)Math.toDegrees(Math.atan2(-delta.x,delta.z));
+                        float pitch=(float)-Math.toDegrees(Math.atan2(delta.y,Math.hypot(delta.x,delta.z)));
+                        player.connection.teleport(PACKET_FEET.x,PACKET_FEET.y,PACKET_FEET.z,yaw,pitch);
+                        // Write an isolated client request only after the server has
+                        // moved the actual player outside ordinary controller range.
+                        request("reject",Vec3.atBottomCenterOf(GIN).add(5.5,3.3,-1.5));
+                        advance(8);
                         return;
                     }
                     int i = nextDetach++;
@@ -174,11 +197,53 @@ public final class NaturalPlayerChunkProbe {
                     EVIDENCE.setProperty("worker." + i + ".detached", "true");
                     stageTick = ticks;
                 }
+                case 8 -> {
+                    if(!Files.isRegularFile(directory().resolve("gin-client-reject.sent")))return;
+                    if(rejectedAt<0)rejectedAt=ticks;
+                    if(ticks-rejectedAt<20)return;
+                    require(gin(level).getRedstoneMode()==RedstoneMode.IGNORE,"Forged gap click changed Gin ownership");
+                    EVIDENCE.setProperty("invalidRemoteHitRejected","true");
+                    request("use",PACKET_TARGET);
+                    advance(9);
+                }
+                case 9 -> {
+                    if(gin(level).getRedstoneMode()!=RedstoneMode.HIGH_STOPS)return;
+                    require(Files.isRegularFile(directory().resolve("gin-client-use.sent")),"No genuine client use packet witness");
+                    EVIDENCE.setProperty("validRemoteUseAccepted","true");
+                    player.getInventory().setItem(0,ItemStack.EMPTY);
+                    request("break",PACKET_TARGET);
+                    advance(10);
+                }
+                case 10 -> {
+                    if(!level.getBlockState(GIN).isAir())return;
+                    require(Files.isRegularFile(directory().resolve("gin-client-break.sent")),"No genuine client break packet witness");
+                    require(GinSpatialIndex.collisions(level,new AABB(GIN).inflate(6)).isEmpty(),"Broken Gin retained collision");
+                    EVIDENCE.setProperty("validRemoteBreakAccepted","true");
+                    finish("PASS", "Genuine player Gin recovery, rotating hitboxes, secure remote use and break");
+                }
                 default -> throw new IllegalStateException("Unknown natural chunk state: " + state);
             }
         } catch (Throwable failure) {
             finish("FAIL", failure.toString());
         }
+    }
+
+    private static void livePartRay(ServerLevel level,ServerPlayer player,String phase){
+        var gin=gin(level);
+        double angle=gin.sweepAngle(1);
+        Vec3 radial=new Vec3(Math.cos(angle),0,Math.sin(angle));
+        Vec3 side=new Vec3(-radial.z,0,radial.x);
+        Vec3 at=Vec3.atBottomCenterOf(GIN).add(radial.scale(3.5)).add(0,3.3,0);
+        Vec3 a=at.add(side.scale(1.5)),b=at.subtract(side.scale(1.5));
+        var hit=level.clip(new ClipContext(a,b,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+        require(hit.getType()==HitResult.Type.BLOCK&&hit.getBlockPos().equals(GIN),
+                "Live rotating remote beam failed native ray before/after reload: "+phase);
+        EVIDENCE.setProperty(phase+"RotatingPartHit","true");
+    }
+
+    private static void request(String action,Vec3 target)throws Exception{
+        Path file=directory().resolve("gin-client-"+action+".request");
+        Files.writeString(file,GIN.getX()+" "+GIN.getY()+" "+GIN.getZ()+" "+target.x+" "+target.y+" "+target.z);
     }
 
     private static void advance(int next) {

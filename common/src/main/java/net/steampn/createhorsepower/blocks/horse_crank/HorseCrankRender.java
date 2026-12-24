@@ -28,16 +28,7 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
         if (!be.isGin()) return;
         var model = new Assembly(pose, buffers.getBuffer(RenderType.solid()), be.getBlockState(), light);
         var origin = Vec3.atBottomCenterOf(be.getBlockPos());
-        double angle = 0;
-        boolean anchored = false;
-        for (int i = 0; i < 4; i++) {
-            var worker = be.sweepWorker(i);
-            if (worker == null || (anchored && !be.sweepMoving(i))) continue;
-            var relative = worker.getPosition(ticks).subtract(origin);
-            angle = Math.atan2(relative.z, relative.x) - i * Math.PI / 2;
-            anchored = true;
-            if (be.sweepMoving(i)) break;
-        }
+        double angle = be.sweepAngle(ticks);
         pose.pushPose();
         pose.translate(.5, 0, .5);
         pose.mulPose(Axis.YP.rotation((float) -angle));
