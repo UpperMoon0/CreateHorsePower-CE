@@ -48,7 +48,7 @@ public abstract class GinBreakPacketMixin {
         }
         cir.setReturnValue(((ServerPlayerGameMode)(Object)this).destroyBlock(owner));
     }
-    @Redirect(method="handleBlockBreakAction",at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;canReach(Lnet/minecraft/core/BlockPos;D)Z"))
+    @Redirect(method="handleBlockBreakAction",at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;canReach(Lnet/minecraft/core/BlockPos;D)Z",remap=false))
     private boolean chp$partReach(ServerPlayer player,BlockPos pos,double padding){
         return player.canReach(pos,padding)||GinReach.canBreakPart(player,pos,player.getBlockReach());
     }
@@ -56,7 +56,7 @@ public abstract class GinBreakPacketMixin {
     // first, then route approved machine interactions through the hub's
     // native useItemOn. Cancel only the outer dispatch so item/loot behavior
     // and advancements cannot run twice.
-    @Redirect(method="useItemOn", at=@At(value="INVOKE", target="Lnet/minecraftforge/common/ForgeHooks;onRightClickBlock(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock;"))
+    @Redirect(method="useItemOn", at=@At(value="INVOKE", target="Lnet/minecraftforge/common/ForgeHooks;onRightClickBlock(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraftforge/event/entity/player/PlayerInteractEvent$RightClickBlock;",remap=false))
     private net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock chp$proxyUse(Player clicking, InteractionHand hand, BlockPos pos, BlockHitResult hit) {
         var event = net.minecraftforge.common.ForgeHooks.onRightClickBlock(clicking, hand, pos, hit);
         if (!event.isCanceled() && clicking instanceof ServerPlayer scoped

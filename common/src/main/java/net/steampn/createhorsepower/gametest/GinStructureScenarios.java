@@ -162,12 +162,9 @@ final class GinStructureScenarios {
         for (int x=-5; x<=5; x++) for (int z=-5; z<=5; z++)
             for (int y=0;y<=7;y++) h.setBlock(CENTER.offset(x,y,z), Blocks.AIR);
         h.setBlock(CENTER, BlockRegister.HORSE_GIN.get());
-        // The distal geometry becomes queryable only once the new loaded
-        // controller registers with the real spatial index on its normal tick.
-        var machine = HorsePowerGameScenarios.requireCrank(h, CENTER);
-        machine.tick();
-        h.assertTrue(net.steampn.createhorsepower.blocks.crank.GinSpatialIndex.register(machine),
-                "Fresh native Gin must own its indexed geometry");
+        // No block-entity tick or explicit index registration: a freshly
+        // published native owner must already expose its distal geometry.
+        HorsePowerGameScenarios.requireCrank(h, CENTER);
         var profiles = net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.all();
         var stone = new ItemStack(net.minecraft.world.item.Items.STONE, 4);
         var profile = new net.steampn.createhorsepower.content.attachment.AttachmentProfile(

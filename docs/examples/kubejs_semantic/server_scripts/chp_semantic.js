@@ -2,6 +2,7 @@ let chpProbePos = null
 let chpCommit = null
 let chpWork = null
 let chpCrossWorker = null
+let chpOverflowTeam = null
 let chpCrossStop = null
 let chpCrossExcluded = null
 let chpDetach = null
@@ -14,6 +15,10 @@ HorsePowerEvents.beforeAttach(event => {
   const level = event.getLevel()
   const pos = event.getCrankPos()
   const Blocks = Java.loadClass("net.minecraft.world.level.block.Blocks")
+  if (tags.contains("chp_overflow_team")) {
+    chpOverflowTeam = {worker: worker, pos: pos}
+    return
+  }
   if (tags.contains("chp_attach_remove")) {
     level.removeBlock(pos, false)
   } else if (tags.contains("chp_attach_stone")) {
@@ -71,6 +76,16 @@ HorsePowerEvents.beforeWorkStart(event => {
 })
 HorsePowerEvents.outputCalculated(event => {
   const worker = event.getWorker()
+  if (worker.getTags().contains("chp_overflow_output")) {
+    event.setRpmMultiplier(3.4e38)
+    return
+  }
+  if (worker.getTags().contains("chp_overflow_team")) {
+    // Each arm's stress stays finite; their sum does not.
+    event.setStressMultiplier(2.2e38 / event.getBaseStress())
+    worker.addTag("chp_overflow_team_calculated")
+    return
+  }
   if (worker.getTags().contains("chp_commit_backend")) {
     worker.dropLeash(false, false)
     worker.addTag("chp_commit_mutated")
@@ -102,6 +117,12 @@ HorsePowerEvents.outputCalculated(event => {
   event.setStressMultiplier(0.5)
 })
 HorsePowerEvents.pathEvaluated(event => {
+  if (chpOverflowTeam != null && event.getCrankPos().equals(chpOverflowTeam.pos)
+      && chpOverflowTeam.worker.getTags().contains("chp_overflow_team")) {
+    event.setSpeedMultiplier(1)
+    event.setStressMultiplier(1)
+    return
+  }
   if (chpCommit != null && chpCommit.worker.getTags().contains("chp_commit_path")
       && event.getCrankPos().equals(chpCommit.pos)) {
     event.getLevel().removeBlock(event.getCrankPos(), false)

@@ -25,7 +25,7 @@ public final class GinTooltip {
         tag.putInt("Minimum", rules.minimum());
         float rpm = machine.getGeneratedSpeed();
         tag.putFloat("Rpm", rpm);
-        tag.putFloat("Stress", Math.abs(rpm) * capacity);
+        tag.putFloat("Stress", PowerOutput.stressFromCapacity(rpm, capacity));
         tag.putInt("Efficiency", Math.round(machine.getEfficiencyPercent()));
         tag.putString("Redstone", machine.getRedstoneMode().getSerializedName());
         tag.putString("Comparator", rules.comparator());
@@ -145,7 +145,7 @@ public final class GinTooltip {
     }
 
     private static String adjustment(float factor) {
-        return (factor >= 1f ? "+" : "-") + decimal(Math.abs(factor - 1f) * 100f) + "%";
+        return (factor >= 1f ? "+" : "-") + decimal(Math.abs((double) factor - 1) * 100) + "%";
     }
 
     private static void addModifier(List<Component> lines, CompoundTag data, String key) {
@@ -167,7 +167,9 @@ public final class GinTooltip {
         };
     }
 
-    private static String decimal(float value) {
+    private static String decimal(double value) {
+        if (!Double.isFinite(value)) return "0";
+        if (Math.abs(value) >= 1_000_000) return String.format(Locale.ROOT, "%.2e", value);
         return String.format(Locale.ROOT, "%.2f", value).replaceAll("\\.?0+$", "");
     }
 

@@ -12,14 +12,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.steampn.createhorsepower.blocks.crank.GinReach;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class GinUsePacketMixin {
-    @Shadow public ServerPlayer player;
     @Unique private BlockHitResult chp$validatedGinPart;
 
     // getHitResult occurs after PacketUtils.ensureRunningOnSameThread.
@@ -27,13 +25,14 @@ public abstract class GinUsePacketMixin {
     private BlockHitResult chp$validatePart(ServerboundUseItemOnPacket packet){
         chp$validatedGinPart=null;
         BlockHitResult original=packet.getHitResult();
+        ServerPlayer player=((ServerGamePacketListenerImpl)(Object)this).getPlayer();
         BlockHitResult canonical=GinReach.canonicalRemoteHit(player,packet.getHand(),original,player.getBlockReach());
         if(canonical==null)return original;
         chp$validatedGinPart=canonical;
         return canonical;
     }
 
-    @Redirect(method="handleUseItemOn",at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;canReach(Lnet/minecraft/core/BlockPos;D)Z"))
+    @Redirect(method="handleUseItemOn",at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerPlayer;canReach(Lnet/minecraft/core/BlockPos;D)Z",remap=false))
     private boolean chp$validatedReach(ServerPlayer player,BlockPos pos,double padding){
         boolean part=chp$validatedGinPart!=null && pos.equals(chp$validatedGinPart.getBlockPos());
         return part||player.canReach(pos,padding);

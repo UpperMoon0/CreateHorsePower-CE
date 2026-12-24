@@ -10,7 +10,7 @@ from unittest.mock import patch
 import zipfile
 
 import jenkins_horsepower as ci
-from scripts.verify_compat_jar import verify_animal_power
+from scripts.verify_compat_jar import verify_animal_power, verify_crank_refmap, FORGE_CRANK_REFMAP, CRANK_REFMAP, CRANK_PACKAGE
 
 
 class HorsePowerCITests(unittest.TestCase):
@@ -29,6 +29,24 @@ class HorsePowerCITests(unittest.TestCase):
             jar.parent.mkdir(parents=True)
             with zipfile.ZipFile(jar, "w") as output:
                 output.writestr("net/steampn/createhorsepower/CreateHorsePower.class", b"valid class placeholder" * 128)
+
+    def test_forge_crank_refmap_requires_exact_targets_and_shadow_reobfuscation(self):
+        jar_path=self.root/"mapping.jar"
+        config={"refmap": CRANK_REFMAP}
+        for mapping,fields,should_pass in (
+            (FORGE_CRANK_REFMAP,b"f_9244_ f_9245_",True),
+            ({},b"f_9244_ f_9245_",False),
+            (FORGE_CRANK_REFMAP,b"level player",False),
+        ):
+            with zipfile.ZipFile(jar_path,"w") as jar:
+                jar.writestr(CRANK_REFMAP,json.dumps({"mappings":mapping,"data":{"searge":mapping}}))
+                jar.writestr(CRANK_PACKAGE+"GinBreakPacketMixin.class",fields)
+            with zipfile.ZipFile(jar_path) as jar:
+                if should_pass:
+                    verify_crank_refmap(jar,"forge",config)
+                else:
+                    with self.assertRaises(AssertionError):
+                        verify_crank_refmap(jar,"forge",config)
 
     def test_target_names_and_main_only_delegate(self):
         self.assertEqual(ci.TARGETS, ("forge-1.20.1", "neoforge-1.21.1"))

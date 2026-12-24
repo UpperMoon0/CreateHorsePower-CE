@@ -20,6 +20,47 @@ BIONICS_MIXINS = {"BionicsOxhaulerSoundscapeMixin"}
 MIXINS = ICY_MIXINS | BIONICS_MIXINS
 
 
+CRANK_REFMAP = "createhorsepower.crank.refmap.json"
+CRANK_PACKAGE = "net/steampn/createhorsepower/mixin/"
+# Forge 1.20.1 exact SRG targets, independently checked against createMcpToSrg
+# and the official distributed Forge 47.4.0 server bytecode.
+FORGE_CRANK_REFMAP = {
+    CRANK_PACKAGE + "GinClipContextAccessor": {
+        "block": "f_45684_:Lnet/minecraft/world/level/ClipContext$Block;",
+    },
+    CRANK_PACKAGE + "GinUsePacketMixin": {
+        "handleUseItemOn": "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;m_6371_(Lnet/minecraft/network/protocol/game/ServerboundUseItemOnPacket;)V",
+        "Lnet/minecraft/network/protocol/game/ServerboundUseItemOnPacket;getHitResult()Lnet/minecraft/world/phys/BlockHitResult;":
+            "Lnet/minecraft/network/protocol/game/ServerboundUseItemOnPacket;m_134706_()Lnet/minecraft/world/phys/BlockHitResult;",
+        "Lnet/minecraft/server/level/ServerPlayerGameMode;useItemOn(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;":
+            "Lnet/minecraft/server/level/ServerPlayerGameMode;m_7179_(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;",
+    },
+    CRANK_PACKAGE + "GinBreakPacketMixin": {
+        "destroyBlock": "Lnet/minecraft/server/level/ServerPlayerGameMode;m_9280_(Lnet/minecraft/core/BlockPos;)Z",
+        "handleBlockBreakAction": "Lnet/minecraft/server/level/ServerPlayerGameMode;m_214168_(Lnet/minecraft/core/BlockPos;Lnet/minecraft/network/protocol/game/ServerboundPlayerActionPacket$Action;Lnet/minecraft/core/Direction;II)V",
+        "useItemOn": "Lnet/minecraft/server/level/ServerPlayerGameMode;m_7179_(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;",
+        "Lnet/minecraft/server/level/ServerLevel;getBlockEntity(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;":
+            "Lnet/minecraft/server/level/ServerLevel;m_7702_(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;",
+    },
+}
+
+
+def verify_crank_refmap(jar: zipfile.ZipFile, platform: str, config: dict) -> None:
+    assert config.get("refmap") == CRANK_REFMAP and CRANK_REFMAP in jar.namelist(), (
+        "required crank refmap missing from package")
+    refmap = json.loads(jar.read(CRANK_REFMAP))
+    if platform == "forge":
+        # Refmaps resolve injection/accessor selectors. The processor's
+        # separate TSRG output must also reobfuscate protected field shadows.
+        assert refmap.get("mappings") == FORGE_CRANK_REFMAP, "Forge crank refmap differs from exact SRG targets"
+        assert refmap.get("data", {}).get("searge") == FORGE_CRANK_REFMAP, "Forge searge context missing or incomplete"
+        game_mode = jar.read(CRANK_PACKAGE + "GinBreakPacketMixin.class")
+        assert b"f_9244_" in game_mode and b"f_9245_" in game_mode, "Forge game-mode shadows were not reobfuscated"
+    else:
+        # NeoForge ships Mojang named targets; no SRG names should leak here.
+        assert refmap == {"mappings": {}, "data": {}}, "NeoForge crank refmap must be identity-only"
+
+
 def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
     assets = "assets/createhorsepower/"
     data = "data/createhorsepower/"
@@ -148,9 +189,10 @@ def verify(path: Path, platform: str) -> dict:
             assert config["refmap"] in files, f"{path}: configured refmap is missing"
         assert CRANK_CONFIG in files, f"{path}: missing crank mixin config"
         crank_config = json.loads(jar.read(CRANK_CONFIG))
+        verify_crank_refmap(jar, platform, crank_config)
         required_crank_mixins = {
             "LeashFenceKnotMixin", "GinClipContextAccessor", "GinLevelGeometryMixin",
-            "GinUsePacketMixin", "GinBreakPacketMixin", "EquipmentInteractionMixin",
+            "GinUsePacketMixin", "GinBreakPacketMixin", "EquipmentInteractionMixin", "GinChunkPublicationMixin",
         }
         assert crank_config["required"] and set(crank_config["mixins"]) == required_crank_mixins, (
             f"{path}: required crank leash and Gin geometry/interaction hooks differ"
@@ -162,6 +204,9 @@ def verify(path: Path, platform: str) -> dict:
         lead_hook = f"{crank_package}/GinLeadRenderMixin.class"
         assert lead_hook in files
         if platform == "forge":
+            publication_hook = jar.read(f"{crank_package}/GinChunkPublicationMixin.class")
+            assert all(name in publication_hook for name in (b"setBlockEntity(Lnet/minecraft/world/level/block/entity/BlockEntity;)V", b"m_142169_(Lnet/minecraft/world/level/block/entity/BlockEntity;)V")), (
+                f"{path}: missing dual Forge development/production Gin publication hook mappings")
             hook_bytecode = jar.read(lead_hook)
             assert all(name in hook_bytecode for name in (b"renderLeash", b"m_115461_", b"getRopeHoldPosition", b"m_7398_")), (
                 f"{path}: missing dual Forge development/production leash hook mappings")

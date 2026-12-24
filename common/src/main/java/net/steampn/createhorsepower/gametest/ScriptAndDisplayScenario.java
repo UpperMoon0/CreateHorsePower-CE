@@ -79,6 +79,7 @@ final class ScriptAndDisplayScenario {
                 "Actual JavaScript path overrides must be absolute values");
         AttachmentTransactionScenario.run(helper);
         net.steampn.createhorsepower.blocks.crank.GinCrossArmCallbackScenario.run(helper);
+        net.steampn.createhorsepower.blocks.crank.PowerOutputScenario.run(helper);
         LogUtils.getLogger().info("CHP_KUBE_SEMANTIC_PASS {}", System.getenv("CHP_KUBE_SEMANTIC_RUN"));
         helper.succeed();
     }

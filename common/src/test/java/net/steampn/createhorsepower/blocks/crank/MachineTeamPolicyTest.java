@@ -41,4 +41,20 @@ class MachineTeamPolicyTest {
                 MachineTeamPolicy.aggregateCapacity(-8, new float[]{100,0,300,0}, rules));
         assertEquals(0f, MachineTeamPolicy.aggregateCapacity(0, new float[]{100,0,300,0}, rules));
     }
+
+    @Test void rejectsUnrepresentableOutputRatherThanPublishingInfinityOrNaN() {
+        assertEquals(PowerOutput.ZERO, PowerOutput.checked((double) Float.MAX_VALUE * 4, 1));
+        assertEquals(PowerOutput.ZERO, PowerOutput.checked(1, (double) Float.MAX_VALUE * 4));
+        assertEquals(PowerOutput.ZERO, PowerOutput.checked(Float.MIN_VALUE, Float.MAX_VALUE));
+        assertEquals(PowerOutput.ZERO, PowerOutput.checked(Double.NaN, 1));
+        assertEquals(PowerOutput.ZERO, PowerOutput.checked(0, Float.MAX_VALUE));
+        assertEquals(-4, PowerOutput.checked(-4, 256).rpm());
+        assertEquals(64, PowerOutput.checked(-4, 256).capacity());
+        assertEquals(0, MachineTeamPolicy.teamRpm(new float[]{Float.MAX_VALUE, Float.MAX_VALUE}, 2, 8));
+        var rules=MachineRules.parse(true, new com.google.gson.JsonObject());
+        assertEquals(PowerOutput.ZERO, MachineTeamPolicy.aggregateOutput(4,
+                new float[]{Float.MAX_VALUE*.7f, Float.MAX_VALUE*.7f}, rules));
+        assertTrue(Float.isFinite(PowerOutput.checked(Float.MAX_VALUE, Float.MAX_VALUE).capacity()));
+        assertEquals(0, PowerOutput.stressFromCapacity(Float.MAX_VALUE, Float.MAX_VALUE));
+    }
 }

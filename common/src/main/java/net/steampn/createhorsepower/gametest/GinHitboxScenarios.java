@@ -27,6 +27,15 @@ final class GinHitboxScenarios {
         Vec3 a=origin.add(3.5,3.3,-2),b=origin.add(3.5,3.3,2);
         var probe = EntityType.ARMOR_STAND.create(level);
         h.assertTrue(probe!=null,"Failed to create native collision probe");
+        // This callback is still in the placement tick. Native publication,
+        // not a subsequent block-entity tick, must make the remote beam visible.
+        var earlyRay=level.clip(new ClipContext(a,b,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,probe));
+        h.assertTrue(earlyRay.getType()==HitResult.Type.BLOCK && earlyRay.getBlockPos().equals(pos),
+                "Freshly published Gin has no distal ray before its first tick");
+        Vec3 beam=origin.add(3.5,3.3,0);
+        var earlyBox=new AABB(beam.add(-.08,-.08,-.08),beam.add(.08,.08,.08));
+        h.assertTrue(level.getBlockCollisions(probe,earlyBox).iterator().hasNext(),
+                "Freshly published Gin has no distal collision before its first tick");
         h.runAfterDelay(3,()->{
             var be=(AbstractHorseCrankBlockEntity)level.getBlockEntity(pos);
             h.assertTrue(be!=null&&be.isGin(),"Gin controller absent");

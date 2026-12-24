@@ -188,4 +188,14 @@ class PathEvaluatorPrecedenceTest {
             assertEquals(enabled.totalBlocks(), disabled.totalBlocks());
         }
     }
+
+    @Test void finitePathAverageSurvivesIntermediateSumOverflow() {
+        var extreme=new PathStats(Float.MAX_VALUE,Float.MAX_VALUE);
+        var result=PathEvaluator.evaluateResolvedPathStats(new PathStats[]{extreme,extreme},
+                PathEvaluationMode.WEIGHTED_AVERAGE,1,1,1,1,true);
+        assertTrue(result.isValid());
+        assertEquals(Float.MAX_VALUE,result.speedMultiplier());
+        assertEquals(Float.MAX_VALUE,result.stressMultiplier());
+        assertEquals(Integer.MAX_VALUE,result.efficiencyPercent());
+    }
 }

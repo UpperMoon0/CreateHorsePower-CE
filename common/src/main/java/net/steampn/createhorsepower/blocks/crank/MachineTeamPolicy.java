@@ -39,26 +39,49 @@ abstract class MachineTeamPolicy {
         float slowest = Float.POSITIVE_INFINITY;
         float direction = 1;
         for (float rpm : speeds) {
+            if (!Float.isFinite(rpm)) return 0;
             if (rpm == 0) continue;
             if (running++ == 0) direction = Math.signum(rpm);
             slowest = Math.min(slowest, Math.abs(rpm));
         }
-        return running >= minimum ? direction * slowest * multiplier : 0;
+        double speed = (double) direction * slowest * multiplier;
+        return running >= minimum && PowerOutput.finiteFloat(speed) ? (float) speed : 0;
     }
 
     static float aggregateCapacity(float speed, float[] stress, MachineRules rules) {
-        if (speed == 0) return 0;
-        float total = 0;
+        return aggregateOutput(speed, stress, rules).capacity();
+    }
+
+    static PowerOutput aggregateOutput(float speed, float[] stress, MachineRules rules) {
+        if (speed == 0) return PowerOutput.ZERO;
+        double total = 0;
         int rank = 0;
-        for (int i = 0; i < stress.length; i++)
-            if (stress[i] > 0) total += stress[i] * rules.weight(i, rank++);
-        return total / Math.abs(speed);
+        for (int i = 0; i < stress.length; i++) {
+            if (!PowerOutput.nonnegativeFloat(stress[i])) return PowerOutput.ZERO;
+            if (stress[i] > 0) total += (double) stress[i] * rules.weight(i, rank++);
+        }
+        return PowerOutput.checked(speed, total);
     }
 
     float totalCapacity(float speed) {
-        float[] stress = new float[arms.length];
-        for (int i = 0; i < arms.length; i++) stress[i] = arms[i].outputStress();
-        return aggregateCapacity(speed, stress, policy.rules());
+        if (!policy.teamMotion()) return speed == 0 ? 0 : arms[0].prospectivePower().capacity();
+        return teamOutput(false, 0).capacity();
+    }
+
+    PowerOutput teamOutput(boolean prospective, int mask) {
+        float[] rpm = new float[arms.length], stress = new float[arms.length];
+        for (int i = 0; i < arms.length; i++) {
+            if (prospective) {
+                if ((mask & (1 << i)) == 0) continue;
+                PowerOutput output = arms[i].prospectivePower();
+                rpm[i] = output.rpm();
+                stress[i] = output.stress();
+            } else {
+                rpm[i] = arms[i].generatedSpeed();
+                stress[i] = arms[i].outputStress();
+            }
+        }
+        return aggregateOutput(teamRpm(rpm, policy.rules().minimum(), policy.rules().speed()), stress, policy.rules());
     }
 
     private static final class Crank extends MachineTeamPolicy {
@@ -138,7 +161,7 @@ abstract class MachineTeamPolicy {
                     if (!live || !arms[i].canPhysicallyWork() || ((transitioned & bit) != 0 && !arms[i].isWorking()))
                         mask &= ~bit;
                 }
-                if (Integer.bitCount(mask) < policy.rules().minimum()) mask = 0;
+                if (Integer.bitCount(mask) < policy.rules().minimum() || teamOutput(true, mask).rpm() == 0) mask = 0;
                 boolean stopped = false;
                 for (int i = 0; i < arms.length; i++) {
                     if ((mask & (1 << i)) == 0 && arms[i].sameLiveRevision(revisions[i]) && arms[i].isWorking()) {
@@ -224,9 +247,7 @@ abstract class MachineTeamPolicy {
         }
 
         @Override float generatedSpeed() {
-            float[] speeds = new float[arms.length];
-            for (int i = 0; i < arms.length; i++) speeds[i] = arms[i].generatedSpeed();
-            return teamRpm(speeds, policy.rules().minimum(), policy.rules().speed());
+            return teamOutput(false, 0).rpm();
         }
 
         @Override float capacityCoefficient(AbstractHorseCrankBlockEntity host) {

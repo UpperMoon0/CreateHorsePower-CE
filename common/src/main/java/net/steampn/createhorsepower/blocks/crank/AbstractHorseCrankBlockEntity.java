@@ -230,8 +230,9 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         if (packet) {
             if (isGin() && tag.contains("SweepRadius")) syncedRadius = tag.getFloat("SweepRadius");
             for (int i = 0; i < arms.length; i++) clientIds[i] = tag.getInt("SweepEntity" + i);
-            syncedOutput = tag.getFloat("PowerOutput");
-            syncedCapacity = tag.getFloat("PowerCapacity");
+            syncedOutput = PowerOutput.finiteOrZero(tag.getFloat("PowerOutput"));
+            syncedCapacity = PowerOutput.finiteOrZero(tag.getFloat("PowerCapacity"));
+            if (syncedCapacity < 0 || !Float.isFinite(Math.abs(syncedOutput) * syncedCapacity)) syncedOutput = syncedCapacity = 0;
             clientStatus = tag.getString("PowerStatus");
             clientWorkers = tag.getString("PowerWorkers");
             clientGinTooltip = tag.contains(GinTooltip.DATA_KEY) ? tag.getCompound(GinTooltip.DATA_KEY) : null;
@@ -324,11 +325,11 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     public String statusLine() {
         return String.format(java.util.Locale.ROOT, "%s %d/%d | %.1f RPM | %.0f SU | %.0f%% | %s",
                 isGin() ? (team.structureProblem().isEmpty() ? "Gin" : "Gin - " + team.structureProblem()) : "Crank", occupied(), policy.rules().slots(), getGeneratedSpeed(),
-                Math.abs(getGeneratedSpeed()) * totalCapacity(), getEfficiencyPercent(), getRedstoneMode().getSerializedName());
+                PowerOutput.stressFromCapacity(getGeneratedSpeed(), totalCapacity()), getEfficiencyPercent(), getRedstoneMode().getSerializedName());
     }
 
     /** Read current available output without mutating Create's capacity bookkeeping. */
-    public float getMachineStress() { return Math.abs(getGeneratedSpeed()) * totalCapacity(); }
+    public float getMachineStress() { return PowerOutput.stressFromCapacity(getGeneratedSpeed(), totalCapacity()); }
 
     private float totalCapacity() {
         return team.totalCapacity(getGeneratedSpeed());

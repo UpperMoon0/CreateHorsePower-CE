@@ -162,7 +162,7 @@ public class AnimalPowerEngine {
     }
 
     public float outputStress() {
-        return generatedSpeed() == 0 ? 0 : effectiveBaseStress * pathStressModifier * rules().torque() * fatigueStress;
+        return generatedSpeed() == 0 ? 0 : prospectivePower().stress();
     }
     private boolean isWorking = false;
     private boolean scriptVetoed = false;
@@ -302,7 +302,7 @@ public class AnimalPowerEngine {
     /** A valid usable track can still have zero output due to a worker profile or script. */
     public boolean hasNonPathZeroOutput() {
         return hasValidWorkingBlocks && !hasZeroPathOutput()
-                && (effectiveBaseRpm <= 0.0f || rpmModifier <= 0.0f);
+                && prospectivePower().rpm() == 0;
     }
 
     public boolean canPhysicallyWork() {
@@ -317,24 +317,24 @@ public class AnimalPowerEngine {
                 && hasValidWorkingBlocks
                 && !isStoppedByRedstone()
                 && !suppressGeneration
-                && (effectiveBaseRpm * rpmModifier > 0);
+                && prospectivePower().rpm() != 0;
+    }
+
+    PowerOutput prospectivePower() {
+        if (!PowerOutput.nonnegativeFloat(effectiveBaseRpm) || !PowerOutput.nonnegativeFloat(rpmModifier)
+                || !PowerOutput.nonnegativeFloat(effectiveBaseStress) || !PowerOutput.nonnegativeFloat(pathStressModifier)
+                || !PowerOutput.nonnegativeFloat(fatigueStress)) return PowerOutput.ZERO;
+        return PowerOutput.checked((double) effectiveBaseRpm * rpmModifier * generationDirection
+                        * machinePolicy.individualSpeedMultiplier(),
+                (double) effectiveBaseStress * pathStressModifier * rules().torque() * fatigueStress);
     }
 
     public float generatedSpeed() {
-        if (!isWorking || !canPhysicallyWork()) {
-            return 0.0F;
-        }
-        return effectiveBaseRpm * rpmModifier * generationDirection * machinePolicy.individualSpeedMultiplier();
+        return isWorking && canPhysicallyWork() ? prospectivePower().rpm() : 0;
     }
 
     public float addedStressCapacity() {
-        if (!isWorking || !canPhysicallyWork()) return 0;
-
-        float speed = generatedSpeed();
-        if (speed == 0) return 0;
-
-        float capacity = outputStress();
-        capacity = Math.abs(capacity / Math.abs(speed));
+        float capacity = isWorking && canPhysicallyWork() ? prospectivePower().capacity() : 0;
         host.setLastCapacityProvided(capacity);
         return capacity;
     }
@@ -570,11 +570,11 @@ public class AnimalPowerEngine {
         workerEntityId = compound.getString("WorkerEntityId");
         workerRequiresIcyPermission = compound.getBoolean("WorkerRequiresIcyPermission")
                 || net.steampn.createhorsepower.compat.IcyBetterHorses.isBreed(workerEntityId);
-        if (compound.contains("RpmModifier")) rpmModifier = compound.getFloat("RpmModifier");
-        if (compound.contains("PathStressModifier")) pathStressModifier = compound.getFloat("PathStressModifier");
+        if (compound.contains("RpmModifier")) rpmModifier = PowerOutput.finiteOrZero(compound.getFloat("RpmModifier"));
+        if (compound.contains("PathStressModifier")) pathStressModifier = PowerOutput.finiteOrZero(compound.getFloat("PathStressModifier"));
         if (compound.contains("HasValidWorkingBlocks")) hasValidWorkingBlocks = compound.getBoolean("HasValidWorkingBlocks");
-        if (compound.contains("EffectiveBaseRpm")) effectiveBaseRpm = compound.getFloat("EffectiveBaseRpm");
-        if (compound.contains("EffectiveBaseStress")) effectiveBaseStress = compound.getFloat("EffectiveBaseStress");
+        if (compound.contains("EffectiveBaseRpm")) effectiveBaseRpm = PowerOutput.finiteOrZero(compound.getFloat("EffectiveBaseRpm"));
+        if (compound.contains("EffectiveBaseStress")) effectiveBaseStress = PowerOutput.finiteOrZero(compound.getFloat("EffectiveBaseStress"));
         if (compound.contains("WorkerRadius")) {
             float savedRadius = compound.getFloat("WorkerRadius");
             workerRadius = Float.isFinite(savedRadius)
@@ -616,7 +616,7 @@ public class AnimalPowerEngine {
         }
 
         if (compound.contains("GenerationDirection")) {
-            generationDirection = compound.getFloat("GenerationDirection");
+            generationDirection = PowerOutput.finiteOrZero(compound.getFloat("GenerationDirection"));
             if (generationDirection == 0) generationDirection = 1.0f;
         } else {
             needsLegacyDirectionResolution = true;
@@ -693,8 +693,8 @@ public class AnimalPowerEngine {
             isWorking = compound.getBoolean("IsWorking");
             scriptVetoed = compound.getBoolean("ScriptVetoed");
             zeroOutputFromTerrain = compound.getBoolean("ZeroOutputFromTerrain");
-            speedBonusPercent = compound.getFloat("SpeedBonusPercent");
-            healthBonusPercent = compound.getFloat("HealthBonusPercent");
+            speedBonusPercent = PowerOutput.finiteOrZero(compound.getFloat("SpeedBonusPercent"));
+            healthBonusPercent = PowerOutput.finiteOrZero(compound.getFloat("HealthBonusPercent"));
             efficiencyPercent = compound.getInt("EfficiencyPercent");
             coveragePercent = compound.getInt("CoveragePercent");
             invalidBlockCount = compound.getInt("InvalidBlockCount");
@@ -793,7 +793,7 @@ public class AnimalPowerEngine {
         if (!callbackCurrent(revision, worker.getUUID(), worker) || !applyProfile(worker, profile)) return false;
 
         float existingSpeed = host.theoreticalSpeed();
-        if (existingSpeed != 0) {
+        if (Float.isFinite(existingSpeed) && existingSpeed != 0) {
             this.generationDirection = Math.signum(existingSpeed);
         } else {
             this.generationDirection = 1.0f;
@@ -876,11 +876,11 @@ public class AnimalPowerEngine {
         }
 
         this.workerEligible = machinePolicy.supportsAttachmentRadius(attachmentRadiusLimit);
-        this.effectiveBaseRpm = profile.effectiveRpm() * attachmentRpmMultiplier;
-        this.effectiveBaseStress = profile.effectiveStressCapacity() * attachmentStressMultiplier;
+        double baseRpm = (double) profile.effectiveRpm() * attachmentRpmMultiplier;
+        double baseStress = (double) profile.effectiveStressCapacity() * attachmentStressMultiplier;
         this.workerRadius = machinePolicy.workingRadius(profile.baseStats().movementRadius(), attachmentRadiusLimit);
-        this.effectiveBaseRpm *= Math.max(0, 1 + profile.healthBonusPercent() * rules().healthToRpm() / 100);
-        this.effectiveBaseStress *= Math.max(0, 1 + profile.speedBonusPercent() * rules().speedToStress() / 100);
+        baseRpm *= Math.max(0, 1 + (double) profile.healthBonusPercent() * rules().healthToRpm() / 100);
+        baseStress *= Math.max(0, 1 + (double) profile.speedBonusPercent() * rules().speedToStress() / 100);
         for (var trait : rules().traits()) {
             double value = CHPApi.config().attribute(worker, trait.id());
             traitRpm = Math.min(8, traitRpm * trait.factor(value, trait.rpm()));
@@ -888,21 +888,47 @@ public class AnimalPowerEngine {
             traitEfficiency = Math.min(8, traitEfficiency * trait.factor(value, trait.efficiency()));
             traitWorkload = Math.min(8, traitWorkload * trait.factor(value, trait.workload()));
         }
-        effectiveBaseRpm *= traitRpm * traitEfficiency;
-        effectiveBaseStress *= traitStress * traitEfficiency;
+        baseRpm *= (double) traitRpm * traitEfficiency;
+        baseStress *= (double) traitStress * traitEfficiency;
+        if (!PowerOutput.nonnegativeFloat(traitRpm) || !PowerOutput.nonnegativeFloat(traitStress)
+                || !PowerOutput.nonnegativeFloat(traitEfficiency) || !PowerOutput.nonnegativeFloat(traitWorkload)) {
+            traitRpm = traitStress = traitEfficiency = traitWorkload = 1;
+            baseRpm = baseStress = Double.NaN;
+        }
         if (traitRpm == 0 || traitStress == 0 || traitEfficiency == 0 || traitWorkload == 0) workerEligible = false;
         this.speedBonusPercent = profile.speedBonusPercent();
         this.healthBonusPercent = profile.healthBonusPercent();
         this.cachedWorkerName = worker.getName().getString();
 
         Level level = level();
+        // These bases are the public float-valued script event and saved state;
+        // never publish a nonrepresentable intermediate to either boundary.
+        if (!PowerOutput.nonnegativeFloat(baseRpm) || !PowerOutput.nonnegativeFloat(baseStress)) {
+            rejectDerivedOutput(worker);
+            return true;
+        }
+        effectiveBaseRpm = (float) baseRpm;
+        effectiveBaseStress = (float) baseStress;
         if (level != null && !level.isClientSide()) {
             float[] scriptModifiers = CHPApi.scripts().fireOutputCalculated(worker, host.pos(), level, effectiveBaseRpm, effectiveBaseStress);
             if (!callbackCurrent(revision, worker.getUUID(), worker)) return false;
-            this.effectiveBaseRpm *= scriptModifiers[0];
-            this.effectiveBaseStress *= scriptModifiers[1];
+            baseRpm = (double) effectiveBaseRpm * scriptModifiers[0];
+            baseStress = (double) effectiveBaseStress * scriptModifiers[1];
+            if (!PowerOutput.nonnegativeFloat(baseRpm) || !PowerOutput.nonnegativeFloat(baseStress)) {
+                rejectDerivedOutput(worker);
+            } else {
+                effectiveBaseRpm = (float) baseRpm;
+                effectiveBaseStress = (float) baseStress;
+            }
         }
         return true;
+    }
+
+    private void rejectDerivedOutput(Mob worker) {
+        workerEligible = false;
+        effectiveBaseRpm = effectiveBaseStress = 0;
+        CHPDiagnostics.event("invalid_derived_output", level(), host.pos(), crankInstanceUuid, worker,
+                "computed RPM or stress exceeds representable finite output; reservation retained");
     }
 
     public void detachWorker(boolean dropAttachment) {
@@ -1187,7 +1213,7 @@ public class AnimalPowerEngine {
         if (resolvingLegacyDirection) {
             resolvingLegacyDirection = false;
             float networkSpeed = host.theoreticalSpeed();
-            generationDirection = (networkSpeed == 0) ? 1.0f : Math.signum(networkSpeed);
+            generationDirection = (!Float.isFinite(networkSpeed) || networkSpeed == 0) ? 1.0f : Math.signum(networkSpeed);
             suppressGeneration = false;
             host.refreshKinetic();
         }
@@ -1262,7 +1288,7 @@ public class AnimalPowerEngine {
     float direction() { return generationDirection; }
 
     void adoptDirection(float speed) {
-        if (speed != 0) generationDirection = Math.signum(speed);
+        if (Float.isFinite(speed) && speed != 0) generationDirection = Math.signum(speed);
     }
 
     void finishWork(boolean canWork) {
@@ -1616,7 +1642,7 @@ public class AnimalPowerEngine {
                 CHPDiagnostics.event("worker_resolved", level, host.pos(), crankInstanceUuid, worker,
                         "eligible=" + workerEligible);
                 float networkSpeed = host.theoreticalSpeed();
-                if (networkSpeed != 0) {
+                if (Float.isFinite(networkSpeed) && networkSpeed != 0) {
                     generationDirection = Math.signum(networkSpeed);
                 }
             }
@@ -1710,6 +1736,9 @@ public class AnimalPowerEngine {
         if (!callbackCurrent(revision, expectedWorker, expectedMob)) return false;
         speedMult = scriptValues[0];
         stressMult = scriptValues[1];
+        if (!PowerOutput.nonnegativeFloat(speedMult) || !PowerOutput.nonnegativeFloat(stressMult)) {
+            speedMult = stressMult = 0;
+        }
 
         boolean valid = evalResult.isValid() && evalResult.validBlocks() >= rules().coverage() * evalResult.totalBlocks();
         int invalidCount = evalResult.invalidBlocks();
@@ -1743,7 +1772,7 @@ public class AnimalPowerEngine {
             boolean willGenerate = hasValidWorkingBlocks && (rpmModifier > 0);
             if (!wasGenerating && willGenerate) {
                 float networkSpeed = host.theoreticalSpeed();
-                if (networkSpeed != 0) {
+                if (Float.isFinite(networkSpeed) && networkSpeed != 0) {
                     this.generationDirection = Math.signum(networkSpeed);
                 }
             }
