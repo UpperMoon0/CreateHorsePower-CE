@@ -47,4 +47,6 @@ This is an independent community-maintained fork of [SteamPunkNation's Create Ho
 
 Back up worlds and configuration before updating; use the relevant [versioned changelog](https://github.com/UpperMoon0/CreateHorsePower-CE/tree/main/changelog/) for migration notes and release-specific details. Report issues at [UpperMoon0/CreateHorsePower-CE](https://github.com/UpperMoon0/CreateHorsePower-CE/issues).
 
+- [Join the Discord community](https://discord.gg/4vD9WuT2As)
+
 Original concept and mod by SteamPunkNation. Community Edition is maintained by UpperMoon0 with contributions from the community. Licensed under MIT.

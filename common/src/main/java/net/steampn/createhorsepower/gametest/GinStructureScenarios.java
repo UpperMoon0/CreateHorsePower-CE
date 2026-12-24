@@ -125,6 +125,59 @@ final class GinStructureScenarios {
         });
     }
 
+    static void inspectOuterProxy(GameTestHelper h) {
+        var level=h.getLevel();
+        BlockPos hub=h.absolutePos(CENTER);
+        for(int x=-5;x<=5;x++) for(int y=-1;y<=3;y++) for(int z=-5;z<=5;z++)
+            h.setBlock(CENTER.offset(x,y,z),Blocks.AIR);
+        h.setBlock(CENTER,BlockRegister.HORSE_GIN.get());
+        h.assertTrue(GinStructure.ensure(level,hub).isEmpty(),"Gin inspection fixture did not form");
+        var player=net.steampn.createhorsepower.compat.IcyTestActors.serverPlayer(h);
+        // Derive an actual visible proxy ray from the native base-cell
+        // VoxelShape, rather than guessing the model's eye-height slice.
+        BlockPos selected=null;
+        String lastRay="";
+        search: for (var port:net.steampn.createhorsepower.blocks.crank.GinPerimeter.ports()) {
+            BlockPos part=port.part(hub);
+            var facing=port.outward();
+            for(var box:level.getBlockState(part).getShape(level,part).toAabbs()) {
+                double x=part.getX()+(box.minX+box.maxX)/2;
+                double y=part.getY()+(box.minY+box.maxY)/2;
+                double z=part.getZ()+(box.minZ+box.maxZ)/2;
+                if(facing.getStepX()!=0) x=part.getX()+(facing.getStepX()>0?box.maxX:box.minX)+facing.getStepX()*1.5;
+                if(facing.getStepZ()!=0) z=part.getZ()+(facing.getStepZ()>0?box.maxZ:box.minZ)+facing.getStepZ()*1.5;
+                float yaw=switch(facing) {
+                    case EAST -> 90;
+                    case WEST -> -90;
+                    case NORTH -> 0;
+                    case SOUTH -> 180;
+                    default -> throw new IllegalStateException("Not a horizontal port");
+                };
+                player.moveTo(x,y-player.getEyeHeight(),z,yaw,0);
+                player.setYHeadRot(yaw);
+                Vec3 start=player.getEyePosition(), end=start.add(player.getViewVector(1).scale(10));
+                var hit=level.clip(new net.minecraft.world.level.ClipContext(start,end,
+                        net.minecraft.world.level.ClipContext.Block.OUTLINE,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+                lastRay="hub="+hub+" part="+part+" start="+start+" end="+end+" hit="+hit.getType()+" "+hit.getBlockPos();
+                if(hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK
+                        && hit.getBlockPos().equals(part) && level.getBlockEntity(part)==null) {
+                    selected=part;
+                    break search;
+                }
+            }
+        }
+        h.assertTrue(selected!=null,"No real exposed structural proxy ray: "+lastRay);
+        com.mojang.logging.LogUtils.getLogger().info("CHP_INSPECT_PROXY_RAY {}",lastRay);
+        h.assertTrue(net.steampn.createhorsepower.command.CHPCommandHandlers.inspectTargetCrank(
+                player.createCommandSourceStack().withSuppressedOutput())==1,
+                "Native command failed to resolve visible structural Gin");
+        h.setBlock(CENTER,Blocks.AIR);
+        h.assertTrue(net.steampn.createhorsepower.command.CHPCommandHandlers.inspectTargetCrank(
+                player.createCommandSourceStack().withSuppressedOutput())==0,
+                "Inspect should still reject a missing machine");
+        h.succeed();
+    }
+
     static void protectedUse(GameTestHelper h, net.minecraft.server.level.ServerPlayer player, Runnable allowSecondAttempt) {
         var level = h.getLevel();
         BlockPos hub = h.absolutePos(CENTER);

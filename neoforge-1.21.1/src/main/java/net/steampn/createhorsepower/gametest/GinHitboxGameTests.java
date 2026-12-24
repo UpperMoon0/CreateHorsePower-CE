@@ -26,6 +26,10 @@ public final class GinHitboxGameTests {
         GinStructureScenarios.legacyAndOrphan(helper);
     }
     @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginInspectOuterProxy(GameTestHelper helper) {
+        GinStructureScenarios.inspectOuterProxy(helper);
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
     public static void ginProtectedPlacementTransaction(GameTestHelper helper) {
         var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         var guard = new GinPlacementGuard(helper, player);

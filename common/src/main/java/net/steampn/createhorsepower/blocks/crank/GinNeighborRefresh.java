@@ -50,34 +50,55 @@ final class GinNeighborRefresh {
      * neighborhood rather than requesting a missing chunk or scheduling a ticket. */
     static boolean ready(Notice notice, Predicate<BlockPos> loaded) {
         if (!loaded.test(notice.part())) return false;
-        BlockPos target = notice.target();
-        // Four corners cover all chunks touched by the local +/-2 neighborhood.
+        return neighborhoodReady(notice.target(), loaded);
+    }
+
+    /** Four corners cover all chunks touched by native local +/-2 reads. */
+    static boolean neighborhoodReady(BlockPos target, Predicate<BlockPos> loaded) {
+        if (!loaded.test(target)) return false;
         for (int x : new int[]{-2, 2}) for (int z : new int[]{-2, 2})
             if (!loaded.test(target.offset(x, 0, z))) return false;
         return true;
+    }
+
+    /** A farther diode is a separate native destination: target +/-2 does
+     * not cover all of its input/alternate/prioritization reads. */
+    private static boolean throughComparatorReady(ServerLevel level, Notice notice,
+                                                   net.minecraft.world.level.block.state.BlockState state) {
+        if (!notice.side().getAxis().isHorizontal()) return true;
+        BlockPos target = notice.target(), further = target.relative(notice.side());
+        return !state.isRedstoneConductor(level, target)
+                || !GinStructure.loaded(level, further)
+                || !(level.getBlockState(further).getBlock() instanceof ComparatorBlock)
+                || neighborhoodReady(further, pos -> GinStructure.loaded(level, pos));
     }
 
     static boolean apply(ServerLevel level, Notice notice) {
         if (!ready(notice, pos -> GinStructure.loaded(level, pos))) return false;
         BlockPos part = notice.part(), target = notice.target();
         var current = level.getBlockState(target);
+        if (!throughComparatorReady(level, notice, current)) return false;
         // Re-read actual source and target at delivery: if a new block/GIN is
         // already there, update for that current state; never resurrect or remove
         // anything based on the stale ownership of the former structural block.
         var updated = current.updateShape(notice.side().getOpposite(), level.getBlockState(part), level, target, part);
+        if (!throughComparatorReady(level, notice, updated)) return false;
         if (updated != current) {
             // Normal drop/survival behavior for detached wall controls, with no
             // recursive bulk shape sweep initiated by this multi-block helper.
             Block.updateOrDestroy(current, updated, level, target, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         }
+        if (!throughComparatorReady(level, notice, level.getBlockState(target))) return false;
         Block block = BlockRegister.GIN_STRUCTURE.get();
         level.neighborChanged(target, block, part);
         // Comparators may read analog output through a single solid conductor.
         if (notice.side().getAxis().isHorizontal()
                 && level.getBlockState(target).isRedstoneConductor(level, target)) {
             BlockPos further = target.relative(notice.side());
-            if (GinStructure.loaded(level, further) && level.getBlockState(further).getBlock() instanceof ComparatorBlock)
+            if (GinStructure.loaded(level, further) && level.getBlockState(further).getBlock() instanceof ComparatorBlock) {
+                if (!neighborhoodReady(further, pos -> GinStructure.loaded(level, pos))) return false;
                 level.neighborChanged(further, block, part);
+            }
         }
         return true;
     }

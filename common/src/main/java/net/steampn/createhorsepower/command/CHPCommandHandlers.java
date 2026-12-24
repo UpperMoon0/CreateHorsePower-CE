@@ -17,6 +17,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
 import net.steampn.createhorsepower.blocks.crank.HorseCrankAccess;
+import net.steampn.createhorsepower.blocks.crank.GinStructure;
 import net.steampn.createhorsepower.blocks.crank.HorseCrankEngine;
 import net.steampn.createhorsepower.blocks.crank.WorkerActivityControl;
 import net.steampn.createhorsepower.blocks.crank.WorkerAttachmentControl;
@@ -42,7 +43,7 @@ public final class CHPCommandHandlers {
 
     public static int inspectTargetCrank(CommandSourceStack source) {
         if (!(source.getEntity() instanceof ServerPlayer player)) {
-            source.sendFailure(Component.literal("This command must be executed by a player looking at a Horse Crank."));
+            source.sendFailure(Component.literal("This command must be executed by a player looking at a Horse Crank or Gin."));
             return 0;
         }
 
@@ -56,9 +57,12 @@ public final class CHPCommandHandlers {
             return 0;
         }
 
-        BlockPos pos = hit.getBlockPos();
-        if (!(player.level().getBlockEntity(pos) instanceof HorseCrankAccess crank)) {
-            source.sendFailure(Component.literal("Target block at " + pos.toShortString() + " is not a Horse Crank."));
+        BlockPos hitPos = hit.getBlockPos();
+        BlockPos owner = GinStructure.owner(player.level(), hitPos);
+        BlockPos pos = owner == null ? hitPos : owner;
+        if (!GinStructure.loaded(player.level(), pos)
+                || !(player.level().getBlockEntity(pos) instanceof HorseCrankAccess crank)) {
+            source.sendFailure(Component.literal("Target block at " + hitPos.toShortString() + " is not an animal power machine."));
             return 0;
         }
 

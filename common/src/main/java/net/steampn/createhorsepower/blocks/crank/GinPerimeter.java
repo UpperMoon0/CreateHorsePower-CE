@@ -154,40 +154,59 @@ public final class GinPerimeter {
         return null;
     }
 
-    /** Availability bits include the optional comparator-through-conductor
-     * second position, so an unloaded perimeter reawakens without stale output. */
+    private static boolean comparatorReady(Level level, BlockPos comparator) {
+        return GinNeighborRefresh.neighborhoodReady(comparator, pos -> GinStructure.loaded(level, pos));
+    }
+
+    /**
+     * Each bit describes a deliverable direct comparator or a comparator beyond
+     * one conductor, including the destination's native side-input, rear-input
+     * conductor and forward-priority reads. A missing side chunk is not an
+     * input value; wait for its natural arrival and then change the bit.
+     */
     public static int loadedOutputPorts(Level level, BlockPos hub) {
         int mask = 0;
+        var view = new LoadedSignalView(level);
         for (int i = 0; i < PORTS.size(); i++) {
             Port port = PORTS.get(i);
             if (!isOwnedPort(level, hub, port)) continue;
             BlockPos outer = port.external(hub);
             if (!GinStructure.loaded(level, outer)) continue;
-            mask |= 1 << i;
-            if (GinStructure.loaded(level, outer.relative(port.outward()))) mask |= 1 << (i + 12);
+            BlockState target = level.getBlockState(outer);
+            if (target.getBlock() instanceof ComparatorBlock) {
+                if (comparatorReady(level, outer)) mask |= 1 << i;
+            } else if (target.isRedstoneConductor(view, outer)) {
+                BlockPos further = outer.relative(port.outward());
+                if (comparatorReady(level, further)
+                        && level.getBlockState(further).getBlock() instanceof ComparatorBlock)
+                    mask |= 1 << (i + 12);
+            }
         }
         return mask;
     }
 
-    /** Notify outward only, once per physical face. Replicate the relevant
-     * comparator neighbor notification instead of vanilla's unbounded second
-     * read through a conductor across an unloaded chunk border. */
+    /** Deliver native comparator semantics only when the actual destination's
+     * bounded read neighborhood is available. Recheck immediately before
+     * delivery: a formerly ready mask is not permission to load a chunk. */
     public static void notifyComparatorOutputs(Level level, BlockPos hub, int loadedMask) {
         var view = new LoadedSignalView(level);
         for (int i = 0; i < PORTS.size(); i++) {
-            if ((loadedMask & (1 << i)) == 0) continue;
+            int directBit = 1 << i, throughBit = 1 << (i + 12);
+            if ((loadedMask & (directBit | throughBit)) == 0) continue;
             Port port = PORTS.get(i);
             BlockPos part = port.part(hub);
             BlockPos outer = port.external(hub);
             if (!isOwnedPort(level, hub, port) || !GinStructure.loaded(level, outer)) continue;
             BlockState source = level.getBlockState(part);
             BlockState target = level.getBlockState(outer);
-            if (target.getBlock() instanceof ComparatorBlock) {
+            if ((loadedMask & directBit) != 0 && target.getBlock() instanceof ComparatorBlock
+                    && comparatorReady(level, outer)) {
                 level.neighborChanged(outer, source.getBlock(), part);
-            } else if ((loadedMask & (1 << (i + 12))) != 0
+            } else if ((loadedMask & throughBit) != 0
                     && target.isRedstoneConductor(view, outer)) {
                 BlockPos further = outer.relative(port.outward());
-                if (GinStructure.loaded(level, further) && level.getBlockState(further).getBlock() instanceof ComparatorBlock) {
+                if (comparatorReady(level, further)
+                        && level.getBlockState(further).getBlock() instanceof ComparatorBlock) {
                     level.neighborChanged(further, source.getBlock(), part);
                 }
             }

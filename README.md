@@ -49,7 +49,7 @@ See the [loader compatibility matrix](docs/COMPATIBILITY.md) and [optional-mod a
 
 The [Packmaker and Modder Guide](docs/PACKMAKERS.md) covers shared worker/attachment datapacks, path rules, machine-specific overrides, custom tethers and durability, trait/scaling channels, welfare and rest/feeding rules, and loader-specific Data Map and KubeJS APIs. Built-in profiles are fallbacks, not forced pack overrides.
 
-Use `/createhorsepower inspect`, `/createhorsepower worker <entity_type>` and `/createhorsepower path <block>` to diagnose effective behavior. Enable `diagnostics.debugLogging` for opt-in transition logging.
+Look at the Crank or any Gin structural base cell and use `/createhorsepower inspect`, `/createhorsepower worker <entity_type>` and `/createhorsepower path <block>` to diagnose effective behavior. Enable `diagnostics.debugLogging` for opt-in transition logging.
 
 For upgrades, back up the world and config and read the relevant [versioned changelogs](changelog/). Historical migration notes and exact dependency qualification belong there, not in this feature overview.
 
@@ -75,3 +75,5 @@ CI runs through [central NsTut-CICD Jenkins](https://github.com/UpperMoon0/NsTut
 Original concept and mod by SteamPunkNation. Community Edition is maintained by UpperMoon0 with contributions from the community.
 
 Licensed under the [MIT License](LICENSE). Report bugs in the [issue tracker](https://github.com/UpperMoon0/CreateHorsePower-CE/issues).
+
+- [Join the Discord community](https://discord.gg/4vD9WuT2As)

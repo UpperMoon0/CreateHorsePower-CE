@@ -57,4 +57,16 @@ class GinNeighborRefreshTest {
         assertEquals(0, recovered.size());
         assertFalse(recovered.process(1, n -> { fail("Delivered entry replayed"); return true; }));
     }
+
+    @Test void actualFartherComparatorNeedsItsOwnNeighborhood() {
+        var notice=new GinNeighborRefresh.Notice(new BlockPos(12,64,8),Direction.EAST);
+        var farther=notice.target().east();
+        var loaded=new HashSet<Long>();
+        loaded.add(net.minecraft.world.level.ChunkPos.asLong(0,0));
+        java.util.function.Predicate<BlockPos> present=p->loaded.contains(net.minecraft.world.level.ChunkPos.asLong(p));
+        assertTrue(GinNeighborRefresh.ready(notice,present));
+        assertFalse(GinNeighborRefresh.neighborhoodReady(farther,present));
+        loaded.add(net.minecraft.world.level.ChunkPos.asLong(1,0));
+        assertTrue(GinNeighborRefresh.neighborhoodReady(farther,present));
+    }
 }

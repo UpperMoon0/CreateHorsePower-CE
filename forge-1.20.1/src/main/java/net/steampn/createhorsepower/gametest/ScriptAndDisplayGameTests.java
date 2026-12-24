@@ -23,4 +23,8 @@ public final class ScriptAndDisplayGameTests {
     public static void ginRedstoneComparatorAndDisplay(GameTestHelper helper) {
         GinControlScenario.controls(helper);
     }
+    @GameTest(template = "kinetic_network", batch = "chp_gin_comparator_edge", timeoutTicks = 400)
+    public static void ginNativeComparatorLoadedEdge(GameTestHelper helper) {
+        net.steampn.createhorsepower.blocks.crank.GinComparatorEdgeScenario.run(helper);
+    }
 }
