@@ -1,0 +1,136 @@
+package net.steampn.createhorsepower.blocks.crank;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Shared compact presentation of authoritative Gin observations for Jade and Create goggles. */
+public final class GinTooltip {
+    public static final String DATA_KEY = "GinTooltip";
+    private static final String PREFIX = "tooltip.createhorsepower.gin.";
+    private static final String[] TRAITS = {"Rpm", "Stress", "Efficiency", "Workload", "Fatigue"};
+    private GinTooltip() {}
+
+    static CompoundTag capture(AbstractHorseCrankBlockEntity machine, HorseCrankEngine[] arms,
+                               MachineRules rules, String structureProblem, float capacity) {
+        var tag = new CompoundTag();
+        tag.putInt("Occupied", machine.occupied());
+        tag.putInt("Slots", rules.slots());
+        tag.putInt("Minimum", rules.minimum());
+        float rpm = machine.getGeneratedSpeed();
+        tag.putFloat("Rpm", rpm);
+        tag.putFloat("Stress", Math.abs(rpm) * capacity);
+        tag.putInt("Efficiency", Math.round(machine.getEfficiencyPercent()));
+        tag.putString("Redstone", machine.getRedstoneMode().getSerializedName());
+        tag.putString("Comparator", rules.comparator());
+        if (machine.level() != null)
+            tag.putInt("Signal", HorseCrankInteractions.comparatorOutput(machine.level(), machine.pos()));
+        String status;
+        if (machine.occupied() == 0) status = "empty";
+        else if (machine.isStoppedByRedstone()) status = "redstone";
+        else if (!structureProblem.isEmpty()) status = structureStatus(structureProblem);
+        else if (rpm != 0) status = "working";
+        else if (machine.occupied() < rules.minimum()) status = "minimum";
+        else status = "idle";
+        tag.putString("Status", status);
+        var workers = new ListTag();
+        for (int i = 0; i < arms.length; i++) {
+            if (arms[i].getWorkerUuid() == null) continue;
+            var worker = arms[i].ginTooltipWorker();
+            worker.putInt("Slot", i + 1);
+            workers.add(worker);
+        }
+        tag.put("Workers", workers);
+        return tag;
+    }
+
+    static String structureStatus(String problem) {
+        return switch (problem) {
+            case "Waiting for sweep area" -> "waiting_area";
+            case "Sweep obstructed" -> "sweep_obstructed";
+            case "Missing 3x3 foundation" -> "missing_foundation";
+            case "Crown obstructed" -> "crown_obstructed";
+            default -> "structure_invalid";
+        };
+    }
+
+    /** No snapshot means no authoritative inspection, never "zero workers" or "zero output". */
+    public static List<Component> lines(CompoundTag tag, boolean advanced, boolean includeCapacity) {
+        if (!tag.contains("Status", Tag.TAG_STRING) || !tag.contains("Workers", Tag.TAG_LIST))
+            return List.of();
+        var lines = new ArrayList<Component>();
+        String status = tag.getString("Status");
+        var statusText = status.equals("minimum")
+                ? Component.translatable(PREFIX + "status.minimum", tag.getInt("Minimum"))
+                : status(status);
+        lines.add(Component.translatable(PREFIX + "workers_status", tag.getInt("Occupied"),
+                tag.getInt("Slots"), statusText.withStyle(color(status))).withStyle(ChatFormatting.GRAY));
+        lines.add((includeCapacity
+                ? Component.translatable(PREFIX + "output", decimal(tag.getFloat("Rpm")), decimal(tag.getFloat("Stress")))
+                : Component.translatable(PREFIX + "speed", decimal(tag.getFloat("Rpm")))).withStyle(ChatFormatting.AQUA));
+        if (tag.getInt("Occupied") > 0)
+            lines.add(Component.translatable(PREFIX + "efficiency", tag.getInt("Efficiency")).withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("tooltip.createhorsepower.goggles.redstone_mode",
+                Component.translatable("tooltip.createhorsepower.redstone_mode." + tag.getString("Redstone")))
+                .withStyle(ChatFormatting.GRAY));
+        if (advanced && tag.contains("Signal", Tag.TAG_INT))
+            lines.add(Component.translatable(PREFIX + "comparator",
+                    Component.translatable(PREFIX + "comparator." + tag.getString("Comparator")),
+                    tag.getInt("Signal")).withStyle(ChatFormatting.DARK_GRAY));
+
+        var workers = tag.getList("Workers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < workers.size(); i++) {
+            var worker = workers.getCompound(i);
+            String workerState = worker.getString("Status");
+            String name = worker.getString("Name");
+            var nameText = name.isBlank() ? Component.translatable(PREFIX + "unknown_worker") : Component.literal(shortName(name));
+            lines.add(Component.translatable(PREFIX + "slot", worker.getInt("Slot"), nameText,
+                    status(workerState).withStyle(color(workerState)),
+                    Component.translatable(PREFIX + "attachment." + worker.getString("Attachment")))
+                    .withStyle(ChatFormatting.GRAY));
+            if (advanced) {
+                if (includeCapacity && workerState.equals("rest") && worker.getInt("RestTicks") > 0)
+                    lines.add(Component.translatable(PREFIX + "rest_remaining",
+                            decimal(worker.getInt("RestTicks") / 20f)).withStyle(ChatFormatting.YELLOW));
+                for (String trait : TRAITS) addModifier(lines, worker, trait);
+            } else if (worker.contains("Fatigue", Tag.TAG_FLOAT) && worker.getFloat("Fatigue") < 0.995f) {
+                lines.add(Component.translatable(PREFIX + "fatigue",
+                        Math.round(worker.getFloat("Fatigue") * 100)).withStyle(ChatFormatting.YELLOW));
+            }
+        }
+        return lines;
+    }
+
+    private static void addModifier(List<Component> lines, CompoundTag data, String key) {
+        if (!data.contains(key, Tag.TAG_FLOAT)) return;
+        float factor = data.getFloat(key);
+        if (!Float.isFinite(factor) || Math.abs(factor - 1f) < 0.005f) return;
+        lines.add(Component.translatable(PREFIX + "modifier." + key.toLowerCase(Locale.ROOT),
+                String.format(Locale.ROOT, "%.2f", factor)).withStyle(ChatFormatting.DARK_GRAY));
+    }
+
+    private static net.minecraft.network.chat.MutableComponent status(String status) { return Component.translatable(PREFIX + "status." + status); }
+
+    private static ChatFormatting color(String status) {
+        return switch (status) {
+            case "working" -> ChatFormatting.GREEN;
+            case "empty", "idle" -> ChatFormatting.GRAY;
+            case "rest", "unloaded", "waiting_area", "minimum", "vetoed", "zero_override" -> ChatFormatting.YELLOW;
+            default -> ChatFormatting.RED;
+        };
+    }
+
+    private static String decimal(float value) {
+        return String.format(Locale.ROOT, "%.2f", value).replaceAll("\\.?0+$", "");
+    }
+
+    private static String shortName(String name) {
+        return name.codePointCount(0, name.length()) <= 24 ? name : name.substring(0, name.offsetByCodePoints(0, 23)) + "…";
+    }
+}

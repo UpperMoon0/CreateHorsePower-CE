@@ -48,6 +48,12 @@ def main() -> None:
     run([*gradle_launcher(root), f":{args.project}:runClient", f"-PchpPonderRunDir={work}",
          "--no-daemon", "--stacktrace", "--max-workers=2"], root, work / "client-console.log", args.timeout)
     result = properties(work / "natural-player-chunks.properties")
+    screenshot = work / "gin-oriented-outline.png"
+    outline = work / "gin-oriented-outline.txt"
+    if not screenshot.is_file() or screenshot.stat().st_size <= 100 or screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError("Missing actual native Gin oriented outline framebuffer")
+    if not outline.is_file() or "edges=12" not in outline.read_text(encoding="utf-8"):
+        raise RuntimeError("Missing actual oriented cuboid render witness")
     validate_result(result)
     (work / "natural-player-chunk-summary.json").write_text(json.dumps({"project": args.project, "result": result}, indent=2), encoding="utf-8")
     print(f"CHP_NATURAL_PLAYER_CHUNK_ACCEPTANCE PASS {args.project}", flush=True)

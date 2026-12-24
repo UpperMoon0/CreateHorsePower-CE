@@ -142,10 +142,21 @@ final class CrankLeashScenario {
                     == net.steampn.createhorsepower.content.attachment.AttachmentMode.YOKE, "Lost yoke mode");
             var packet = new net.minecraft.nbt.CompoundTag();
             gin.writeArms(packet, true);
-            helper.assertTrue(packet.getString("PowerWorkers").contains("RPM ×")
+            var observation = packet.getCompound(net.steampn.createhorsepower.blocks.crank.GinTooltip.DATA_KEY);
+            var observedWorkers = observation.getList("Workers", 10);
+            int yokes = 0;
+            for (int arm = 0; arm < observedWorkers.size(); arm++)
+                if (observedWorkers.getCompound(arm).getString("Attachment").equals("yoke")) yokes++;
+            helper.assertTrue(!saved.contains(net.steampn.createhorsepower.blocks.crank.GinTooltip.DATA_KEY)
+                    && !packet.contains("PowerWorkers") && observation.getInt("Occupied") == 4
+                    && observation.getString("Status").equals("working") && observedWorkers.size() == 4
+                    && yokes == 1
+                    && observation.getFloat("Rpm") == gin.getGeneratedSpeed()
+                    && Math.abs(observation.getFloat("Stress") - Math.abs(gin.getGeneratedSpeed())
+                    * gin.calculateAddedStressCapacity()) < 0.01f
                     && packet.getFloat("PowerOutput") == gin.getGeneratedSpeed()
                     && packet.getFloat("PowerCapacity") == gin.calculateAddedStressCapacity(),
-                    "Worker status and server-side power must survive synchronization");
+                    "Typed worker presentation and server-side power must survive synchronization");
             // Simulate all four workers adopting an already reversing shaft.
             packet.putFloat("GenerationDirection", -1);
             for (int iArm = 1; iArm < 4; iArm++) packet.getCompound("Sweep" + iArm).putFloat("GenerationDirection", -1);
@@ -178,6 +189,9 @@ final class CrankLeashScenario {
         helper.runAfterDelay(65, () -> {
             helper.assertTrue(gin.getGeneratedSpeed() == 0 && gin.statusLine().contains("Sweep obstructed"),
                     "Overhead obstruction must stop the gin");
+            helper.assertTrue(gin.ginTooltipSnapshot().getString("Status").equals("sweep_obstructed")
+                    && gin.ginTooltipSnapshot().getFloat("Rpm") == 0,
+                    "Obstruction must be reflected in authoritative tooltip data");
             // Recreate a saved owner whose live entity returns after shutdown.
             var idle = gin.engineFor(cows[0].getUUID());
             cows[0].setNoAi(false);

@@ -154,6 +154,24 @@ public final class GinHitboxes {
         private static double l1(Vec3 v){return Math.abs(v.x)+Math.abs(v.y)+Math.abs(v.z);}
     }
 
+    /** Block-local box and orthonormal basis, safe to pass to the client renderer. */
+    public record SelectionBox(Vec3 center,Vec3 halfExtents,Vec3 axisX,Vec3 axisY,Vec3 axisZ) {
+        public org.joml.Quaternionf orientation() {
+            org.joml.Matrix3f basis = new org.joml.Matrix3f(
+                    (float)axisX.x,(float)axisX.y,(float)axisX.z,
+                    (float)axisY.x,(float)axisY.y,(float)axisY.z,
+                    (float)axisZ.x,(float)axisZ.y,(float)axisZ.z);
+            return new org.joml.Quaternionf().setFromNormalized(basis);
+        }
+
+        public Vec3 corner(int bits) {
+            if(bits<0||bits>7)throw new IllegalArgumentException("Corner index");
+            return center.add(axisX.scale((bits&1)==0?-halfExtents.x:halfExtents.x))
+                    .add(axisY.scale((bits&2)==0?-halfExtents.y:halfExtents.y))
+                    .add(axisZ.scale((bits&4)==0?-halfExtents.z:halfExtents.z));
+        }
+    }
+
     private record Hit(double fraction,Vec3 point,Direction face) {}
     private static final class GridShape extends ArrayVoxelShape {
         GridShape(BitSetDiscreteVoxelShape grid,double[] x,double[] y,double[] z){super(grid,x,y,z);}
@@ -189,6 +207,33 @@ public final class GinHitboxes {
             Vec3 offset=Vec3.atLowerCornerOf(origin);
             PartHit best=nearest(start.subtract(offset),end.subtract(offset));
             return best==null?null:new BlockHitResult(best.hit.point.add(offset),best.hit.face,origin,false);
+        }
+        public int selectionIndex(Vec3 start,Vec3 end,BlockPos origin){
+            Vec3 offset=Vec3.atLowerCornerOf(origin);
+            PartHit best=nearest(start.subtract(offset),end.subtract(offset));
+            return best==null?-1:parts.indexOf(best.part);
+        }
+        /** A ray picked during the preceding tick may be millimeters off at a
+         * render-frame boundary. Find the closest actual cuboid to that hit point. */
+        public int selectionIndexAtPoint(Vec3 point,BlockPos origin){
+            Vec3 local=point.subtract(Vec3.atLowerCornerOf(origin));
+            double best=.125*.125;
+            int result=-1;
+            for(int i=0;i<parts.size();i++){
+                Part part=parts.get(i);
+                Vec3 offset=local.subtract(part.center);
+                double dx=Math.max(0,Math.abs(offset.dot(part.x))-part.half.x);
+                double dy=Math.max(0,Math.abs(offset.dot(part.y))-part.half.y);
+                double dz=Math.max(0,Math.abs(offset.dot(part.z))-part.half.z);
+                double distance=dx*dx+dy*dy+dz*dz;
+                if(distance<best){best=distance;result=i;}
+            }
+            return result;
+        }
+        public SelectionBox selectionBox(int index){
+            if(index<0||index>=parts.size())return null;
+            Part p=parts.get(index);
+            return new SelectionBox(p.center,p.half,p.x,p.y,p.z);
         }
         public VoxelShape outline(Vec3 start,Vec3 end,BlockPos origin){
             Vec3 offset=Vec3.atLowerCornerOf(origin);

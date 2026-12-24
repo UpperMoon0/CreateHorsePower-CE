@@ -62,7 +62,16 @@ public enum MachineWorkArea {
 
             @Override public boolean clear(int x, int y, int z) {
                 BlockPos pos = center.offset(x, y, z);
-                return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+                var state = level.getBlockState(pos);
+                // Directly adjacent controls/readouts sit at the foot of the hub,
+                // not in the sweep or crown above it. Do not exempt arbitrary solids.
+                if (MachineWorkArea.this == GIN && y == 0 && Math.abs(x) + Math.abs(z) == 1) {
+                    if (state.getBlock() instanceof net.minecraft.world.level.block.DiodeBlock) return true;
+                    if (state.is(com.simibubi.create.AllBlocks.DISPLAY_LINK.get())
+                            && state.getValue(com.simibubi.create.content.redstone.displayLink.DisplayLinkBlock.FACING)
+                            == Direction.getNearest(x, 0, z)) return true;
+                }
+                return state.getCollisionShape(level, pos).isEmpty();
             }
 
             @Override public boolean sturdy(int x, int y, int z) {

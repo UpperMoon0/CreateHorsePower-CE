@@ -31,6 +31,7 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     private boolean syncDirty;
     private String clientStatus;
     private String clientWorkers;
+    private net.minecraft.nbt.CompoundTag clientGinTooltip;
     private int lastSignal = -1;
     private float syncedRadius = 4.5f;
     private float syncedOutput;
@@ -156,6 +157,9 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public boolean isGin() { return arms.length > 1; }
 
+    /** Read-only diagnostic view in physical sweep order, including empty slots. */
+    public java.util.List<HorseCrankEngine> diagnosticArms() { return java.util.List.of(arms); }
+
     public int occupied() {
         int count = 0;
         for (var arm : arms) if (arm.getWorkerUuid() != null) count++;
@@ -185,8 +189,12 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
             }
             tag.putFloat("PowerOutput", getGeneratedSpeed());
             tag.putFloat("PowerCapacity", totalCapacity());
-            tag.putString("PowerStatus", statusLine());
-            tag.putString("PowerWorkers", workerDetails(false));
+            if (isGin()) {
+                tag.put(GinTooltip.DATA_KEY, ginTooltipSnapshot());
+            } else {
+                tag.putString("PowerStatus", statusLine());
+                tag.putString("PowerWorkers", workerDetails(false));
+            }
         }
         arms[0].write(tag, packet);
         for (int i = 1; i < arms.length; i++) {
@@ -206,9 +214,13 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
             syncedCapacity = tag.getFloat("PowerCapacity");
             clientStatus = tag.getString("PowerStatus");
             clientWorkers = tag.getString("PowerWorkers");
+            clientGinTooltip = tag.contains(GinTooltip.DATA_KEY) ? tag.getCompound(GinTooltip.DATA_KEY) : null;
         }
         arms[0].read(tag, packet);
-        for (int i = 1; i < arms.length; i++) arms[i].read(tag.getCompound("Sweep" + i), packet);
+        for (int i = 1; i < arms.length; i++) {
+            arms[i].read(tag.getCompound("Sweep" + i), packet);
+            arms[i].restoreRedstoneMode(arms[0].getRedstoneMode());
+        }
     }
 
     @Override
@@ -218,16 +230,50 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     @Override
     public net.steampn.createhorsepower.content.crank.RedstoneMode cycleRedstoneMode() {
-        var mode = arms[0].cycleRedstoneMode();
-        for (int i = 1; i < arms.length; i++) arms[i].setRedstoneMode(mode);
+        var mode = getRedstoneMode().next();
+        setRedstoneMode(mode);
         return mode;
     }
 
     @Override
     public void setRedstoneMode(net.steampn.createhorsepower.content.crank.RedstoneMode mode) {
-        for (var arm : arms) arm.setRedstoneMode(mode);
+        // One controller, one mode: avoid publishing intermediate mixed-arm output/network state.
+        for (var arm : arms) arm.restoreRedstoneMode(mode);
+        if (level != null && !level.isClientSide()) {
+            markDirty();
+            refreshKinetic();
+            syncToClient();
+        }
     }
 
+    @Override
+    public net.steampn.createhorsepower.content.crank.RedstoneMode getRedstoneMode() {
+        return arms[0].getRedstoneMode();
+    }
+
+    @Override
+    public boolean isStoppedByRedstone() {
+        return arms[0].isStoppedByRedstone();
+    }
+
+    /** Efficiency of participating drives, or reserved drives while not generating. */
+    @Override
+    public float getEfficiencyPercent() {
+        if (!isGin()) return arms[0].getEfficiencyPercent();
+        float activeSum = 0, assignedSum = 0;
+        int active = 0, assigned = 0;
+        for (var arm : arms) {
+            if (arm.getWorkerUuid() == null) continue;
+            float efficiency = arm.getEfficiencyPercent();
+            assignedSum += efficiency;
+            assigned++;
+            if (arm.generatedSpeed() != 0) {
+                activeSum += efficiency;
+                active++;
+            }
+        }
+        return active > 0 ? activeSum / active : assigned > 0 ? assignedSum / assigned : 0;
+    }
     public boolean tryFeed(net.minecraft.world.item.ItemStack stack, net.minecraft.world.entity.player.Player player) {
         var rules = policy.rules();
         if (rules.feed() == 0 || !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(rules.food())) return false;
@@ -249,11 +295,18 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         return lines.toString();
     }
 
+    public net.minecraft.nbt.CompoundTag ginTooltipSnapshot() {
+        return GinTooltip.capture(this, arms, policy.rules(), team.structureProblem(), totalCapacity());
+    }
+
     public String statusLine() {
         return String.format(java.util.Locale.ROOT, "%s %d/%d | %.1f RPM | %.0f SU | %.0f%% | %s",
                 isGin() ? (team.structureProblem().isEmpty() ? "Gin" : "Gin - " + team.structureProblem()) : "Crank", occupied(), policy.rules().slots(), getGeneratedSpeed(),
-                Math.abs(getGeneratedSpeed()) * totalCapacity(), engine().getEfficiencyPercent(), getRedstoneMode().getSerializedName());
+                Math.abs(getGeneratedSpeed()) * totalCapacity(), getEfficiencyPercent(), getRedstoneMode().getSerializedName());
     }
+
+    /** Read current available output without mutating Create's capacity bookkeeping. */
+    public float getMachineStress() { return Math.abs(getGeneratedSpeed()) * totalCapacity(); }
 
     private float totalCapacity() {
         return team.totalCapacity(getGeneratedSpeed());
@@ -379,10 +432,14 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
-        if (isGin()) tooltip.add(Component.literal(clientStatus == null ? statusLine() : clientStatus));
-        String details = clientWorkers == null ? workerDetails(false) : clientWorkers;
-        details.lines().forEach(line -> tooltip.add(Component.literal(line)));
-        if (!isGin()) engine().buildGoggleTooltip(tooltip);
+        if (isGin()) {
+            var observation = level != null && level.isClientSide() ? clientGinTooltip : ginTooltipSnapshot();
+            if (observation != null) tooltip.addAll(GinTooltip.lines(observation, isPlayerSneaking, false));
+        } else {
+            String details = clientWorkers == null ? workerDetails(false) : clientWorkers;
+            details.lines().forEach(line -> tooltip.add(Component.literal(line)));
+            engine().buildGoggleTooltip(tooltip);
+        }
         super.addToGoggleTooltip(tooltip, isPlayerSneaking);
         return true;
     }

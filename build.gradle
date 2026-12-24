@@ -66,6 +66,8 @@ def ALLOWED_ADAPTERS = [
         // Forge canReach/getBlockReach vs NeoForge canInteractWithBlock/blockInteractionRange.
         'net/steampn/createhorsepower/mixin/GinUsePacketMixin.java',
         'net/steampn/createhorsepower/mixin/GinBreakPacketMixin.java',
+        // Highlight partial tick uses float on Forge and DeltaTracker on NeoForge.
+        'net/steampn/createhorsepower/client/outline/GinOutlineEvents.java',
         'net/steampn/createhorsepower/gametest/IcyCompatibilityGameTests.java',
         'net/steampn/createhorsepower/gametest/IcyRestartEvents.java',
         // Loader-specific GameTest annotations and exact Bionics version checks.

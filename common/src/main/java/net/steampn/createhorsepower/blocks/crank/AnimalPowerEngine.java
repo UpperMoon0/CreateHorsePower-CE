@@ -100,6 +100,31 @@ public class AnimalPowerEngine {
     private float fatigueStress = 1;
     private MachineRules appliedRules;
 
+    /** A single typed, server-authoritative observation, independent of client locale. */
+    CompoundTag ginTooltipWorker() {
+        var tag = new CompoundTag();
+        tag.putString("Name", cachedWorkerName);
+        String state = !workerResolved ? "unloaded"
+                : welfareReason != MachineRules.WelfareReason.NONE ? "unsafe_" + welfareReason.name().toLowerCase(java.util.Locale.ROOT)
+                : !workerEligible ? "ineligible"
+                : resting() ? "rest"
+                : isStoppedByRedstone() ? "redstone"
+                : !hasValidWorkingBlocks ? "invalid_path"
+                : scriptVetoed ? "vetoed"
+                : hasZeroPathOutput() ? "zero_path"
+                : hasNonPathZeroOutput() ? "zero_override"
+                : isWorking ? "working" : "idle";
+        tag.putString("Status", state);
+        tag.putString("Attachment", attachmentMode.serializedName());
+        tag.putInt("RestTicks", restTicks);
+        tag.putFloat("Rpm", traitRpm);
+        tag.putFloat("Stress", traitStress);
+        tag.putFloat("Efficiency", traitEfficiency);
+        tag.putFloat("Workload", traitWorkload);
+        tag.putFloat("Fatigue", fatigueStress);
+        return tag;
+    }
+
     public String details() {
         String state = resting() ? "rest " + restTicks : !workerResolved ? "unloaded"
                 : welfareReason != MachineRules.WelfareReason.NONE ? "unsafe: " + welfareReason.description
@@ -217,8 +242,13 @@ public class AnimalPowerEngine {
         return redstoneMode;
     }
 
+    /** Load or stage the controller mode without regenerating or sending partial state. */
+    void restoreRedstoneMode(RedstoneMode mode) {
+        redstoneMode = java.util.Objects.requireNonNull(mode);
+    }
+
     public void setRedstoneMode(RedstoneMode mode) {
-        this.redstoneMode = mode;
+        restoreRedstoneMode(mode);
         Level level = level();
         if (level != null && !level.isClientSide()) {
             host.refreshKinetic();

@@ -9,6 +9,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import com.simibubi.create.AllItems;
+import net.steampn.createhorsepower.client.outline.GinSelectionOutline;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -46,7 +47,20 @@ public final class NaturalPlayerChunkClientProbe {
                             new BlockHitResult(target,Direction.WEST,owner,false));
                 }else{
                     if(hit.getType()!=HitResult.Type.BLOCK||!hit.getBlockPos().equals(owner))continue;
-                    if(action.equals("use"))client.gameMode.useItemOn(client.player,InteractionHand.MAIN_HAND,hit);
+                    if(action.equals("use")) {
+                        // Witness the actual loader highlight event on a real,
+                        // distant selected part, not a synthetic wireframe.
+                        var box=GinSelectionOutline.renderedFor(owner);
+                        if(box==null||Math.hypot(box.center().x-.5,box.center().z-.5)<2.5)continue;
+                        Path shot=run.resolve("gin-oriented-outline.png");
+                        try(var frame=net.minecraft.client.Screenshot.takeScreenshot(client.getMainRenderTarget())){
+                            frame.writeToFile(shot);
+                        }
+                        Files.writeString(run.resolve("gin-oriented-outline.txt"),
+                                "owner="+owner+" edges=12 center="+box.center()+" half="+box.halfExtents()
+                                        +" x="+box.axisX()+" y="+box.axisY()+" z="+box.axisZ());
+                        client.gameMode.useItemOn(client.player,InteractionHand.MAIN_HAND,hit);
+                    }
                     else client.gameMode.startDestroyBlock(owner,hit.getDirection());
                 }
                 Files.writeString(sent,"client sent "+action+"; eye="+eye+" hit="+hit.getLocation());

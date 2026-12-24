@@ -34,6 +34,32 @@ class GinHitboxesTest {
         assertNull(empty.clip(new Vec3(5,2.78,-1),new Vec3(5,2.78,2),BlockPos.ZERO));
     }
 
+    @Test void outlineIsOneExactRotatedCuboidNotVoxelStairSteps() {
+        double angle=Math.PI/4;
+        var geometry=GinHitboxes.build(72,angle,15);
+        Vec3 origin=new Vec3(.5,0,.5),radial=new Vec3(Math.cos(angle),0,Math.sin(angle)),side=new Vec3(-radial.z,0,radial.x);
+        Vec3 at=origin.add(radial.scale(3.5)).add(0,3.3,0);
+        int index=geometry.selectionIndex(at.add(side.scale(2)),at.subtract(side.scale(2)),BlockPos.ZERO);
+        assertTrue(index>=0);
+        var box=geometry.selectionBox(index);
+        assertNotNull(box);
+        assertEquals(1,box.axisX().length(),1e-7);
+        assertEquals(0,box.axisX().dot(box.axisZ()),1e-7);
+        assertTrue(Math.abs(box.axisX().x)>.1 && Math.abs(box.axisX().z)>.1);
+        assertEquals(2*box.halfExtents().x,box.corner(0).distanceTo(box.corner(1)),1e-7);
+        assertEquals(2*box.halfExtents().y,box.corner(0).distanceTo(box.corner(2)),1e-7);
+        assertEquals(2*box.halfExtents().z,box.corner(0).distanceTo(box.corner(4)),1e-7);
+        assertEquals(8,java.util.stream.IntStream.range(0,8).mapToObj(box::corner).distinct().count());
+        var rotated = box.orientation().transform(new org.joml.Vector3f(1,0,0));
+        assertEquals(box.axisX().x,rotated.x,1e-6);
+        assertEquals(box.axisX().y,rotated.y,1e-6);
+        assertEquals(box.axisX().z,rotated.z,1e-6);
+        // Same part index at a different frame angle tracks the visual rotation.
+        var next=GinHitboxes.build(72,angle+.1,15).selectionBox(index);
+        assertNotNull(next);
+        assertTrue(next.axisX().distanceTo(box.axisX())>.05);
+    }
+
     @Test void collisionVoxelsContainRigidPartsAndNotWalkingRingOrEmptyGaps() {
         var geometry=GinHitboxes.build(72,0,15);
         var shape=geometry.shape();

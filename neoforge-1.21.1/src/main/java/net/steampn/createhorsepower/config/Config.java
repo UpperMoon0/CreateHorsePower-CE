@@ -201,7 +201,7 @@ public class Config implements CHPConfig {
 
         BUILDER.push("automation");
         DEFAULT_REDSTONE_MODE = BUILDER
-                .comment("Default redstone mode for new Horse Cranks: IGNORE, HIGH_STOPS (redstone signal stops crank), HIGH_RUNS (redstone signal required to run).")
+                .comment("Default redstone mode for new Horse Cranks and Gins: IGNORE, HIGH_STOPS (signal stops machine), HIGH_RUNS (signal required to run).")
                 .defineEnum("defaultRedstoneMode", RedstoneMode.HIGH_STOPS);
         BUILDER.pop();
     }

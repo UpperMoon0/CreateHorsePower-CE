@@ -116,6 +116,9 @@ public final class HorseCrankInteractions {
         if (level.isClientSide() || !hasWorker(level, pos, state)) {
             return false;
         }
+        if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity gin && gin.isGin()) {
+            return repairStaleGinSweeps(level, pos, gin);
+        }
         if (hasAuthoritativeWorkerReservation(level, pos)) {
             return false;
         }
@@ -130,6 +133,27 @@ public final class HorseCrankInteractions {
                 "assigned_worker=" + assignedWorker);
         detachAt(level, pos, state);
         return true;
+    }
+
+    /** A shared knot is not a reservation for every sweep. Repair only a
+     * known loaded stale drive, retaining unloaded/pending claims and foreign leashes. */
+    private static boolean repairStaleGinSweeps(Level level, BlockPos pos, AbstractHorseCrankBlockEntity gin) {
+        if (!(level instanceof ServerLevel server)) return false;
+        boolean repaired = false;
+        for (var arm : gin.diagnosticArms()) {
+            UUID assigned = arm.getWorkerUuid();
+            if (assigned == null) continue;
+            Entity entity = server.getEntity(assigned);
+            if (!(entity instanceof Mob mob) || mob.isRemoved() || arm.isWorkerAttachmentValid(mob)) continue;
+            // A recently loaded unresolved body can still be restoring its saved leash.
+            // Do not infer stale ownership from no holder alone during recovery.
+            if (mob.isAlive() && !arm.isWorkerResolved() && mob.getLeashHolder() == null) continue;
+            CHPDiagnostics.event("stale_assignment_repaired", level, pos, arm.crankInstanceUuid(), mob,
+                    "assigned_worker=" + assigned);
+            arm.detachWorker(true);
+            repaired = true;
+        }
+        return repaired;
     }
 
     private static boolean hasAuthoritativeWorkerReservation(Level level, BlockPos pos) {
@@ -198,7 +222,7 @@ public final class HorseCrankInteractions {
         // than merely checking for a knot: an unloaded assigned worker remains
         // reserved, while a loaded worker that has been detached/re-leashed is
         // immediately recognized as stale.
-        if (!target.isGin() && hasWorker(level, pos, state)) {
+        if (hasWorker(level, pos, state)) {
             repairStaleAssignmentBeforeAttach(level, pos, state);
             state = level.getBlockState(pos);
         }
@@ -324,18 +348,23 @@ public final class HorseCrankInteractions {
     /** Redstone comparator output derived from path efficiency. */
     public static int comparatorOutput(Level level, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be) {
-            switch (MachineRules.forMachine(be.isGin()).comparator()) {
-                case "workers": return be.occupied();
-                case "rpm": return Math.min(15, Math.round(Math.abs(be.getGeneratedSpeed())));
-                case "working": return be.getGeneratedSpeed() == 0 ? 0 : 15;
-                case "rest": return be.anyoneResting() ? 15 : 0;
-            }
-            if (be.isStoppedByRedstone() || (!be.isGin() && !be.hasValidWorkingBlocks()) || be.getGeneratedSpeed() == 0) {
-                return 0;
-            }
-            float efficiency = be.getEfficiencyPercent();
-            return Math.min(15, Math.max(1, Math.round((efficiency / 100.0f) * 10.0f)));
+            return comparatorOutput(be, MachineRules.forMachine(be.isGin()).comparator());
         }
         return 0;
+    }
+
+    /** Evaluate the selected datapack mode against the complete machine. */
+    public static int comparatorOutput(AbstractHorseCrankBlockEntity be, String mode) {
+        switch (mode) {
+            case "workers": return be.occupied();
+            case "rpm": return Math.min(15, Math.round(Math.abs(be.getGeneratedSpeed())));
+            case "working": return be.getGeneratedSpeed() == 0 ? 0 : 15;
+            case "rest": return be.anyoneResting() ? 15 : 0;
+        }
+        if (be.isStoppedByRedstone() || (!be.isGin() && !be.hasValidWorkingBlocks()) || be.getGeneratedSpeed() == 0) {
+            return 0;
+        }
+        float efficiency = be.getEfficiencyPercent();
+        return Math.min(15, Math.max(1, Math.round((efficiency / 100.0f) * 10.0f)));
     }
 }

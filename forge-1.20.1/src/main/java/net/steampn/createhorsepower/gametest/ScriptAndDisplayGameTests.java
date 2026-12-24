@@ -19,4 +19,8 @@ public final class ScriptAndDisplayGameTests {
     public static void displayComparator(GameTestHelper helper) {
         ScriptAndDisplayScenario.display(helper, helper.makeMockPlayer() );
     }
+    @GameTest(template = "kinetic_network", batch = "chp_gin_control", timeoutTicks = 400)
+    public static void ginRedstoneComparatorAndDisplay(GameTestHelper helper) {
+        GinControlScenario.controls(helper);
+    }
 }
