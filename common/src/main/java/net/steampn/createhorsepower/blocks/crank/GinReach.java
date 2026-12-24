@@ -5,6 +5,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -18,6 +22,34 @@ import net.steampn.createhorsepower.utils.CHPTags;
 public final class GinReach {
     private GinReach(){}
     private static final double TICK_TOLERANCE=.25;
+
+    // Only the exact native call carrying a normalized hit may suppress item callbacks.
+    // The scope is not a reach grant, and its lifetime never includes another packet.
+    private record NormalizedUse(ServerPlayer player, InteractionHand hand, BlockHitResult hit, boolean enteredWithWrench) {}
+    private static final ThreadLocal<NormalizedUse> NORMALIZED = new ThreadLocal<>();
+
+    public static InteractionResult useNormalized(ServerPlayerGameMode gameMode, ServerPlayer player,
+                                                  Level level, ItemStack stack, InteractionHand hand,
+                                                  BlockHitResult hit) {
+        NormalizedUse previous = NORMALIZED.get();
+        NORMALIZED.set(new NormalizedUse(player, hand, hit, AllItems.WRENCH.isIn(stack)));
+        try {
+            return gameMode.useItemOn(player, level, stack, hand, hit);
+        } finally {
+            if (previous == null) NORMALIZED.remove();
+            else NORMALIZED.set(previous);
+        }
+    }
+
+    /** A normalized hit is valid only for the Gin's block interaction.
+     * Create's actual wrench invokes IWrenchable through its item callback. */
+    public static boolean machineOnlyItemUse(ServerPlayer player, InteractionHand hand,
+                                             BlockPos pos, BlockHitResult hit) {
+        NormalizedUse use = NORMALIZED.get();
+        return use != null && use.player() == player && use.hand() == hand && use.hit() == hit
+                && pos.equals(hit.getBlockPos())
+                && (!use.enteredWithWrench() || !AllItems.WRENCH.isIn(player.getItemInHand(hand)));
+    }
 
     private static AbstractHorseCrankBlockEntity owner(ServerPlayer player,BlockPos pos){
         var level=player.serverLevel();

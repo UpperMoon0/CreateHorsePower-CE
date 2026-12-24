@@ -212,7 +212,7 @@ public final class HorseCrankInteractions {
         if (attachment == null) return Outcome.PASS;
         if (!(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity target)) return Outcome.FAIL;
         var machine = target.engine().machinePolicy();
-        if (target.isGin() && attachment.maxWorkingRadius() < MachineRules.gin().radius()) {
+        if (!machine.supportsAttachmentRadius(attachment.maxWorkingRadius())) {
             AttachmentSelection.message(player, "wrong_machine");
             return Outcome.FAIL;
         }
@@ -355,6 +355,9 @@ public final class HorseCrankInteractions {
         Player player = context.getPlayer();
 
         if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be) {
+            // Predict a handled click, but only the protected server interaction may
+            // change the mode or report success to the player.
+            if (level.isClientSide()) return Outcome.SUCCESS;
             RedstoneMode newMode = be.cycleRedstoneMode();
             if (player != null) {
                 player.displayClientMessage(Component.translatable("tooltip.createhorsepower.redstone_mode.changed", newMode.getDisplayName()), true);

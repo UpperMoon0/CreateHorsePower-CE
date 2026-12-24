@@ -156,6 +156,71 @@ final class GinStructureScenarios {
         h.setBlock(CENTER,Blocks.AIR);
     }
 
+    static void normalizedItemFallback(GameTestHelper h, net.minecraft.server.level.ServerPlayer player, double nativeReach, java.util.function.Predicate<BlockPos> ordinaryReach) {
+        var level = h.getLevel();
+        var hub = h.absolutePos(CENTER);
+        for (int x=-5; x<=5; x++) for (int z=-5; z<=5; z++)
+            for (int y=0;y<=7;y++) h.setBlock(CENTER.offset(x,y,z), Blocks.AIR);
+        h.setBlock(CENTER, BlockRegister.HORSE_GIN.get());
+        // The distal geometry becomes queryable only once the new loaded
+        // controller registers with the real spatial index on its normal tick.
+        var machine = HorsePowerGameScenarios.requireCrank(h, CENTER);
+        machine.tick();
+        h.assertTrue(net.steampn.createhorsepower.blocks.crank.GinSpatialIndex.register(machine),
+                "Fresh native Gin must own its indexed geometry");
+        var profiles = net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.all();
+        var stone = new ItemStack(net.minecraft.world.item.Items.STONE, 4);
+        var profile = new net.steampn.createhorsepower.content.attachment.AttachmentProfile(
+                net.steampn.createhorsepower.platform.CHPApi.modId("test_placeable_attachment"), Integer.MAX_VALUE,
+                java.util.Set.of(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stone.getItem())),
+                java.util.Set.of(), net.steampn.createhorsepower.content.attachment.AttachmentMode.HARNESS, 6,
+                java.util.Set.of(),java.util.Set.of(),java.util.Set.of(), true,true,1);
+        try {
+            net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.replace(java.util.List.of(profile));
+            player.setItemInHand(InteractionHand.MAIN_HAND,stone);
+            player.setPos(hub.getX()+3.5,hub.getY()+5.5,hub.getZ()+.5);
+            var eye=player.getEyePosition();
+            var ray=level.clip(new net.minecraft.world.level.ClipContext(eye,eye.add(0,-nativeReach,0),
+                    net.minecraft.world.level.ClipContext.Block.OUTLINE,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+            h.assertTrue(ray.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK && ray.getBlockPos().equals(hub)
+                    && ray.getDirection()==Direction.UP && !ordinaryReach.test(hub),
+                    "Fixture must target outer beam within reach and beyond ordinary controller range: hit="+ray.getType()+" pos="+ray.getBlockPos()+" direction="+ray.getDirection()+" ordinaryReach="+ordinaryReach.test(hub)+" eye="+eye+" range="+nativeReach);
+            var canonical=net.steampn.createhorsepower.blocks.crank.GinReach.canonicalRemoteHit(player,InteractionHand.MAIN_HAND,ray,nativeReach);
+            h.assertTrue(canonical!=null, "Valid remote attachment ray must normalize");
+            net.steampn.createhorsepower.blocks.crank.GinReach.useNormalized(
+                    player.gameMode,player,level,stone,InteractionHand.MAIN_HAND,canonical);
+            h.assertTrue(level.getBlockState(hub.above()).isAir() && stone.getCount()==4,
+                    "Remote no-worker attachment fell back to native block placement");
+
+            // A vertical top-face hit makes the unguarded normalized item
+            // fallback target the empty block above the hub, not an occupied
+            // structural cell where placement would fail for unrelated reasons.
+            player.setPos(hub.getX()+1.18,hub.getY()+.6,hub.getZ()+.70);
+            var target=new Vec3(hub.getX()+1.18,hub.getY()-.1,hub.getZ()+.70);
+            ray=level.clip(new net.minecraft.world.level.ClipContext(player.getEyePosition(),target,
+                    net.minecraft.world.level.ClipContext.Block.OUTLINE,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+            var proxy=ray.withPosition(hub.east());
+            canonical=net.steampn.createhorsepower.blocks.crank.GinReach.canonicalProxyHit(player,InteractionHand.MAIN_HAND,proxy,nativeReach);
+            h.assertTrue(canonical!=null && canonical.getDirection()==Direction.UP && level.getBlockState(hub.above()).isAir(), "Valid top-face proxy ray must normalize to an intentionally vacant fallback location: ray="+ray.getType()+" at="+ray.getLocation()+" dir="+ray.getDirection()+" block="+ray.getBlockPos()+" canonical="+canonical+" above="+level.getBlockState(hub.above()));
+            var fallback=hub.relative(canonical.getDirection());
+            var before=level.getBlockState(fallback);
+            player.gameMode.useItemOn(player,level,stone,InteractionHand.MAIN_HAND,proxy);
+            h.assertTrue(level.getBlockState(hub.above()).isAir() && level.getBlockState(fallback).equals(before)
+                    && stone.getCount()==4,"Proxy no-worker attachment fell back to native item placement");
+
+            // The same profile's ordinary local, non-normalized click still has
+            // vanilla placement fallback. A normalized scope must not leak.
+            var direct = new BlockHitResult(Vec3.atCenterOf(hub),Direction.UP,hub,false);
+            player.gameMode.useItemOn(player,level,stone,InteractionHand.MAIN_HAND,direct);
+            h.assertTrue(level.getBlockState(hub.above()).is(Blocks.STONE) && stone.getCount()==3,
+                    "Normal nearby block use lost its original item fallback");
+        } finally {
+            net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.replace(profiles);
+            h.setBlock(CENTER.above(),Blocks.AIR);
+            h.setBlock(CENTER,Blocks.AIR);
+        }
+    }
+
     static void protectedBreak(GameTestHelper h, net.minecraft.server.level.ServerPlayer player, Runnable allowSecondAttempt) {
         var level = h.getLevel();
         BlockPos hub = h.absolutePos(CENTER);

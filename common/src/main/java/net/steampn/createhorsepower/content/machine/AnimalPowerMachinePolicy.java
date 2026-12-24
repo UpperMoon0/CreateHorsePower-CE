@@ -53,6 +53,11 @@ public record AnimalPowerMachinePolicy(ResourceLocation id, int maxWorkers) {
         return drive().team ? 1 : rules().speed();
     }
 
+    /** A Gin has one common sweep radius; an undersized attachment must stop, not shorten its arm. */
+    public boolean supportsAttachmentRadius(float attachmentRadiusLimit) {
+        return !drive().team || rules().radius() <= attachmentRadiusLimit;
+    }
+
     public float workingRadius(float profileRadius, float attachmentRadiusLimit) {
         return drive().team ? rules().radius() : Math.min(profileRadius, attachmentRadiusLimit);
     }

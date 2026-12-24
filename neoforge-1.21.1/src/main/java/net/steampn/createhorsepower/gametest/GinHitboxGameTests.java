@@ -14,6 +14,10 @@ public final class GinHitboxGameTests {
         GinHitboxScenarios.geometry(helper);
     }
     @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginMixedAttachmentSelectionOutline(GameTestHelper helper){
+        GinHitboxScenarios.mixedAttachmentOutline(helper);
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
     public static void ginStructuralFormationAndCleanup(GameTestHelper helper){
         GinStructureScenarios.formationAndCleanup(helper, helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL), helper.makeMockPlayer(net.minecraft.world.level.GameType.CREATIVE));
     }
@@ -120,6 +124,9 @@ public final class GinHitboxGameTests {
             });
             helper.assertTrue(guard.clicked == 2 && guard.master == 2,
                     "Authorized proxy use must pass both native events exactly once");
+            GinStructureScenarios.normalizedItemFallback(helper, player, player.blockInteractionRange(), pos -> player.canInteractWithBlock(pos, 1));
+            helper.assertTrue(guard.clicked == 3 && guard.master == 5,
+                    "Normalized fallback and nearby use must each pass the exact native protection events");
             helper.succeed();
         } finally {
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(guard);

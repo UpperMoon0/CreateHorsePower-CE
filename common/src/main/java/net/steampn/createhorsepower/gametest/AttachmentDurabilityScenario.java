@@ -44,7 +44,7 @@ public final class AttachmentDurabilityScenario {
         var worker = new WorkerResolver.ResolvedWorker(stats, 16f, 32f, 0f, 0f, true);
         var profile = new AttachmentProfile(CHPApi.modId("test_durable"), 0,
                 Set.of(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Items.DIAMOND_SWORD)),
-                Set.of(), mode, 3f, Set.of(), Set.of(), Set.of(), true, true, 1f, 3);
+                Set.of(), mode, mode == AttachmentMode.YOKE ? 6f : 3f, Set.of(), Set.of(), Set.of(), true, true, 1f, 3);
         ItemStack equipment = new ItemStack(Items.DIAMOND_SWORD);
         equipment.setDamageValue(37);
         h.assertTrue(CHPApi.itemStacks().attachmentWear(equipment) == 0, "Fresh equipment starts at zero wear");

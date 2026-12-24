@@ -49,6 +49,11 @@ public final class HorsePowerGameTests {
     private HorsePowerGameTests() {}
 
 
+    @GameTest(template = "kinetic_network", batch = "chp_gin_radius_reload", timeoutTicks = 100)
+    public static void ginAttachmentRadiusReload(GameTestHelper helper) {
+        net.steampn.createhorsepower.blocks.crank.GinRadiusReloadScenario.run(helper);
+    }
+
     @GameTest(template = "kinetic_network", batch = "chp_harness_bonus_crank", timeoutTicks = 120)
     public static void harnessBoostsCrankStressOnly(GameTestHelper helper) {
         HarnessBonusScenario.run(helper, helper.makeMockSurvivalPlayer(), false);

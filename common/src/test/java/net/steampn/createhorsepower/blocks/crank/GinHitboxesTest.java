@@ -108,4 +108,41 @@ class GinHitboxesTest {
         assertTrue(localOutline.bounds().minX>2,"Only outline the selected rigid beam");
         assertFalse(geometry.collisions(new AABB(4.5,0,.2,5.5,1.8,.8),BlockPos.ZERO).iterator().hasNext());
     }
+    @Test void mixedAttachmentsPreservePartOrdinalsAndDimensionsAtRenderAngle() {
+        var modes=new net.steampn.createhorsepower.content.attachment.AttachmentMode[]{
+                net.steampn.createhorsepower.content.attachment.AttachmentMode.VANILLA_LEASH,
+                net.steampn.createhorsepower.content.attachment.AttachmentMode.YOKE,
+                net.steampn.createhorsepower.content.attachment.AttachmentMode.HARNESS,
+                net.steampn.createhorsepower.content.attachment.AttachmentMode.YOKE};
+        int mask=0;
+        for(int slot=0;slot<4;slot++)if(GinAttachmentAppearance.of(modes[slot]).rigidYoke())mask|=1<<slot;
+        assertEquals(0b1010,mask);
+        double tickAngle=.23, frameAngle=.58;
+        var tick=GinHitboxes.build(72,tickAngle,mask);
+        var frame=tick.atAngle(frameAngle);
+        assertEquals(mask,frame.rigidYokeMask());
+        assertSame(tick,tick.atAngle(tickAngle));
+        for(int slot=0;slot<4;slot++) {
+            int tickYoke=radialSelection(tick,tickAngle,slot,4.5,2.78);
+            int frameYoke=radialSelection(frame,frameAngle,slot,4.5,2.78);
+            assertEquals(tickYoke,frameYoke);
+            if(GinAttachmentAppearance.of(modes[slot]).rigidYoke()) {
+                assertTrue(tickYoke>=0,"Equipped yoke must be selected at slot "+slot);
+                assertEquals(tick.selectionBox(tickYoke).halfExtents(),frame.selectionBox(frameYoke).halfExtents());
+                assertTrue(frame.selectionBox(frameYoke).center().distanceTo(tick.selectionBox(tickYoke).center())>.1);
+            }else assertEquals(-1,tickYoke,"Lead or harness must not produce a phantom rigid yoke at slot "+slot);
+            int tickBeam=radialSelection(tick,tickAngle,slot,3.5,3.3);
+            int frameBeam=radialSelection(frame,frameAngle,slot,3.5,3.3);
+            assertTrue(tickBeam>=0);
+            assertEquals(tickBeam,frameBeam,"Earlier attachment must not shift later beam ordinal");
+            assertEquals(tick.selectionBox(tickBeam).halfExtents(),frame.selectionBox(frameBeam).halfExtents());
+        }
+    }
+
+    private static int radialSelection(GinHitboxes.Geometry geometry,double angle,int slot,double radius,double height) {
+        double direction=angle+slot*Math.PI/2;
+        Vec3 at=new Vec3(.5+radius*Math.cos(direction),height,.5+radius*Math.sin(direction));
+        Vec3 side=new Vec3(-Math.sin(direction),0,Math.cos(direction));
+        return geometry.selectionIndex(at.subtract(side.scale(.8)),at.add(side.scale(.8)),BlockPos.ZERO);
+    }
 }

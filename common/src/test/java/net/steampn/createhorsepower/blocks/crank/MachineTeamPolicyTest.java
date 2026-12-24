@@ -22,6 +22,9 @@ class MachineTeamPolicyTest {
         assertTrue(gin.refreshAfterDetach());
         assertEquals(2.5f, crank.workingRadius(3, 2.5f));
         assertEquals(gin.rules().radius(), gin.workingRadius(3, 2.5f));
+        assertTrue(crank.supportsAttachmentRadius(2.5f));
+        assertFalse(gin.supportsAttachmentRadius(2.5f));
+        assertTrue(gin.supportsAttachmentRadius(gin.rules().radius()));
     }
 
     @Test void ginPreservesSignedSlowestActiveRpmAndMinimum() {

@@ -299,7 +299,7 @@ public class AnimalPowerEngine {
     public boolean canPhysicallyWork() {
         return host.hasWorkerProperty()
                 && workerResolved
-                && workerEligible && !resting()
+                && workerEligible && machinePolicy.supportsAttachmentRadius(attachmentRadiusLimit) && !resting()
                 && welfareReason == MachineRules.WelfareReason.NONE
                 && (cachedWorkerMob == null || rules().safe(cachedWorkerMob))
                 && (cachedWorkerMob == null || (
@@ -794,7 +794,7 @@ public class AnimalPowerEngine {
             return;
         }
 
-        this.workerEligible = true;
+        this.workerEligible = machinePolicy.supportsAttachmentRadius(attachmentRadiusLimit);
         this.effectiveBaseRpm = profile.effectiveRpm() * attachmentRpmMultiplier;
         this.effectiveBaseStress = profile.effectiveStressCapacity() * attachmentStressMultiplier;
         this.workerRadius = machinePolicy.workingRadius(profile.baseStats().movementRadius(), attachmentRadiusLimit);

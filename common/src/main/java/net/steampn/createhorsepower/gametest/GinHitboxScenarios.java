@@ -83,6 +83,62 @@ final class GinHitboxScenarios {
             });
         });
     }
+    static void mixedAttachmentOutline(GameTestHelper h) {
+        var world=h.getLevel();
+        for(int x=-6;x<=6;x++)for(int z=-6;z<=6;z++) {
+            h.setBlock(CENTER.offset(x,-1,z),Blocks.POLISHED_ANDESITE);
+            for(int y=0;y<=4;y++)h.setBlock(CENTER.offset(x,y,z),Blocks.AIR);
+        }
+        h.setBlock(CENTER,BlockRegister.HORSE_GIN.get());
+        BlockPos pos=h.absolutePos(CENTER);
+        Vec3 origin=Vec3.atBottomCenterOf(pos);
+        var gin=(AbstractHorseCrankBlockEntity)world.getBlockEntity(pos);
+        gin.setRedstoneMode(net.steampn.createhorsepower.content.crank.RedstoneMode.HIGH_RUNS);
+        var knot=net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getOrCreateKnot(world,pos);
+        for(int slot=0;slot<4;slot++) {
+            double angle=.23+slot*Math.PI/2;
+            var cow=h.spawn(EntityType.COW,CENTER.offset((int)Math.round(Math.cos(angle)*4.5),0,(int)Math.round(Math.sin(angle)*4.5)));
+            cow.setPos(origin.x+4.5*Math.cos(angle),origin.y,origin.z+4.5*Math.sin(angle));
+            var arm=gin.diagnosticArms().get(slot);
+            var profile=net.steampn.createhorsepower.content.stats.WorkerResolver.resolve(cow,arm.machinePolicy().id().toString());
+            if(slot==0) {
+                cow.setLeashedTo(knot,false);
+                arm.attachWorker(cow,profile);
+            }else {
+                var item=new net.minecraft.world.item.ItemStack(slot==2?BlockRegister.HARNESS.get():BlockRegister.YOKE.get());
+                var attachment=net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.resolve(item).orElseThrow();
+                arm.attachWorker(cow,profile,attachment,item);
+            }
+            h.assertTrue(arm.isAssignedWorker(cow.getUUID()),"Native mixed sweep failed to attach at slot "+slot);
+        }
+        h.assertTrue(gin.occupied()==4,"All four real workers must remain occupied");
+        double tickAngle=gin.sweepAngle(1), frameAngle=tickAngle+.35;
+        // Production selection takes this exact snapshot and the client interpolates it.
+        var tick=gin.ginGeometry(); var frame=tick.atAngle(frameAngle);
+        h.assertTrue(tick.rigidYokeMask()==0b1010 && frame.rigidYokeMask()==tick.rigidYokeMask(),
+                "Only actual YOKE backends may contribute rigid parts on tick and frame");
+        for(int slot=0;slot<4;slot++) {
+            int original=radialSelection(tick,pos,tickAngle,slot,4.5,2.78);
+            int interpolated=radialSelection(frame,pos,frameAngle,slot,4.5,2.78);
+            h.assertTrue(original==interpolated && (original>=0)==(slot==1||slot==3),
+                    "Yoke hit ordinal differs or phantom crossbar at mixed slot "+slot);
+            if(original>=0) h.assertTrue(tick.selectionBox(original).halfExtents().equals(frame.selectionBox(interpolated).halfExtents()),
+                    "Frame highlighted a different yoke cuboid at slot "+slot);
+            int oldBeam=radialSelection(tick,pos,tickAngle,slot,3.5,3.3);
+            int frameBeam=radialSelection(frame,pos,frameAngle,slot,3.5,3.3);
+            h.assertTrue(oldBeam>=0 && oldBeam==frameBeam
+                    && tick.selectionBox(oldBeam).halfExtents().equals(frame.selectionBox(frameBeam).halfExtents()),
+                    "Earlier non-rigid attachment shifted the selected beam ordinal at slot "+slot);
+        }
+        h.succeed();
+    }
+
+    private static int radialSelection(GinHitboxes.Geometry geometry,BlockPos pos,double angle,int slot,double radius,double height) {
+        double direction=angle+slot*Math.PI/2;
+        Vec3 at=Vec3.atBottomCenterOf(pos).add(radius*Math.cos(direction),height,radius*Math.sin(direction));
+        Vec3 side=new Vec3(-Math.sin(direction),0,Math.cos(direction));
+        return geometry.selectionIndex(at.subtract(side.scale(.8)),at.add(side.scale(.8)),pos);
+    }
     private static boolean intersects(net.minecraft.world.level.Level level,AABB query){
         for(var shape:level.getBlockCollisions(null,query))
             if(Shapes.joinIsNotEmpty(shape,Shapes.create(query),BooleanOp.AND))return true;

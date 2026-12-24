@@ -59,6 +59,12 @@ public abstract class GinBreakPacketMixin {
     @Redirect(method="useItemOn", at=@At(value="INVOKE", target="Lnet/neoforged/neoforge/common/CommonHooks;onRightClickBlock(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock;"))
     private net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock chp$proxyUse(Player clicking, InteractionHand hand, BlockPos pos, BlockHitResult hit) {
         var event = net.neoforged.neoforge.common.CommonHooks.onRightClickBlock(clicking, hand, pos, hit);
+        if (!event.isCanceled() && clicking instanceof ServerPlayer scoped
+                && GinReach.machineOnlyItemUse(scoped, hand, pos, hit)) {
+            // Native denial blocks both onItemUseFirst and the eventual useOn fallback,
+            // without consuming the block interaction or overriding native claim cancellation.
+            event.setUseItem(net.neoforged.neoforge.common.util.TriState.FALSE);
+        }
         if (event.isCanceled() || !(clicking instanceof ServerPlayer server)
                 || !GinStructure.loaded(level, pos) || !level.getBlockState(pos).is(BlockRegister.GIN_STRUCTURE.get())
                 || !GinReach.isMachineInteraction(server.getItemInHand(hand))) return event;
@@ -66,7 +72,7 @@ public abstract class GinBreakPacketMixin {
         if (event.getUseBlock() != net.neoforged.neoforge.common.util.TriState.FALSE && event.getUseItem() != net.neoforged.neoforge.common.util.TriState.FALSE && !server.isSpectator()) {
             var canonical = GinReach.canonicalProxyHit(server, hand, hit, server.blockInteractionRange());
             if (canonical != null)
-                result = ((ServerPlayerGameMode)(Object)this).useItemOn(server, level, server.getItemInHand(hand), hand, canonical);
+                result = GinReach.useNormalized((ServerPlayerGameMode)(Object)this, server, level, server.getItemInHand(hand), hand, canonical);
         }
         event.setCancellationResult(result);
         event.setCanceled(true);

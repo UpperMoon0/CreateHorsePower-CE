@@ -45,9 +45,9 @@ public final class GinSelectionOutline {
         // The selected part index belongs to the authoritative tick geometry.
         // Render the corresponding cuboid at the same interpolated orientation
         // as HorseCrankRender so the outline follows rotating hardware smoothly.
-        int mask = 0;
-        for (int i = 0; i < 4; i++) if (gin.sweepWorker(i) != null) mask |= 1 << i;
-        var frame = GinHitboxes.build(Math.round(16 * gin.sweepRadius()), gin.sweepAngle(partialTick), mask);
+        // Reorient the picked snapshot instead of deriving a second mask from
+        // occupied sweeps: leads and harnesses have no rigid yoke cuboids.
+        var frame = geometry.atAngle(gin.sweepAngle(partialTick));
         var box = frame.selectionBox(index);
         if (box == null) return false;
 

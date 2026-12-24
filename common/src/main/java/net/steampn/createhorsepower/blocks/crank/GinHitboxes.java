@@ -190,15 +190,25 @@ public final class GinHitboxes {
     public static final class Geometry {
         private final List<Part> parts;
         private final AABB bounds;
+        private final int radiusPixels, rigidYokeMask;
+        private final double angle;
         private VoxelShape shape;
         private final Map<Part,VoxelShape> partShapes=new java.util.IdentityHashMap<>();
         private record PartHit(Part part,Hit hit){}
-        private Geometry(List<Part> parts) {
+        private Geometry(List<Part> parts,int radiusPixels,double angle,int rigidYokeMask) {
             this.parts=List.copyOf(parts);
+            this.radiusPixels=radiusPixels;
+            this.angle=angle;
+            this.rigidYokeMask=rigidYokeMask;
             AABB extent=parts.get(0).bounds;
             for(Part part:parts)extent=extent.minmax(part.bounds);
             bounds=extent;
         }
+        /** Rotate precisely the same rigid topology that supplied the hit ordinal. */
+        public Geometry atAngle(double frameAngle) {
+            return Double.compare(angle,frameAngle)==0 ? this : build(radiusPixels,frameAngle,rigidYokeMask);
+        }
+        public int rigidYokeMask() { return rigidYokeMask; }
         public AABB bounds(BlockPos origin){return bounds.move(origin);}
         public boolean intersects(AABB world,BlockPos origin) {
             AABB local=world.move(-origin.getX(),-origin.getY(),-origin.getZ());
@@ -285,6 +295,7 @@ public final class GinHitboxes {
     public static Geometry emptyGin(){return EMPTY;}
     public static Geometry build(int radius,double angle,int yokeMask) {
         radius=Math.max(48,Math.min(MAX_RADIUS_PIXELS,radius));
+        yokeMask &= 0xf;
         List<Part> parts=new ArrayList<>();
         Pose base=Pose.identity();
         add(parts,"block",base,0,0,0);
@@ -311,7 +322,7 @@ public final class GinHitboxes {
             add(parts,"brace",brace,16,0,0);
             if((yokeMask&(1<<i))!=0)add(parts,"yoke",sweep,radius,47,0);
         }
-        return new Geometry(parts);
+        return new Geometry(parts,radius,angle,yokeMask);
     }
     private static void add(List<Part> parts,String name,Pose pose,double x,double y,double z){
         Pose local=pose.translate(x-8,y,z-8);

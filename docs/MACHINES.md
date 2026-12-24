@@ -1,4 +1,4 @@
-# Horse Crank and Horse Gin Ã‚Â· 1.3.0
+# Horse Crank and Horse Gin · 1.3.1
 
 ## First installation
 
@@ -7,9 +7,9 @@ Both machines work without a datapack, scripting or other animal mods. Use the j
 | Machine | Workers | Walking radius | Speed | Available stress |
 | --- | --- | --- | --- | --- |
 | Horse Crank | Exactly one slot | From worker, capped by attachment | Individual | Individual |
-| Horse Gin | One to four | 4.5 blocks | Slowest active absolute RPM | Sum of active contributions Ãƒâ€” 2.5 |
+| Horse Gin | One to four | 4.5 blocks | Slowest active absolute RPM | Sum of active contributions × 2.5 |
 
-1. For a first gin, lay an 11 Ãƒâ€” 11 flat walking floor of recognized path blocks such as polished andesite. Keep four blocks of headroom clear across the floor. Put eight full, sturdy support blocks around the shaft in the middle 3 Ãƒâ€” 3 of the floor. Place the gin in the center **on top of** the floor. Leave the eight cells directly around the hub at its own height empty (air), including any plants or fluids; the machine will occupy them as its structural base. Larger workers may need more space. Connect a vertical Create shaft under the center.
+1. For a first gin, lay an 11 × 11 flat walking floor of recognized path blocks such as polished andesite. Keep four blocks of headroom clear across the floor. Put eight full, sturdy support blocks around the shaft in the middle 3 × 3 of the floor. Place the gin in the center **on top of** the floor. Leave the eight cells directly around the hub at its own height empty (air), including any plants or fluids; the machine will occupy them as its structural base. Larger workers may need more space. Connect a vertical Create shaft under the center.
 2. Right-click an eligible nearby animal with a work harness or draft yoke, then right-click the compatible hub with the same item. The action bar names the selected worker; clicking it again cancels selection. A lead is optional with equipment: use one to bring a distant animal closer, or use the normal vanilla lead and click the hub to attach it. If using an existing player-held lead with equipment, the lead is returned and the machine takes over tethering. No selection item is consumed until attachment succeeds. A survival player spends one attachment. Normal release returns it. Creative attachment does not duplicate items.
 3. Empty-hand use releases the nearest loaded gin worker to you. The crank has only one reservation. Wrench the hub to cycle the machine-wide mode (IGNORE, HIGH_STOPS, HIGH_RUNS); the defaultRedstoneMode server configuration applies to newly placed cranks and gins. Every Gin sweep uses the same saved controller mode. Breaking the hub releases all reservations with existing deferred recovery for unloaded workers.
 4. Look at the hub and run `/createhorsepower inspect`. Check worker names, UUIDs, state, trait multipliers, path efficiency and combined output. The detailed profile and leash section describes every occupied sweep. Goggles, Jade and Create Display Links show the team. A small display may truncate long names.
@@ -20,7 +20,7 @@ The gin has one placeable hub. Its roughly 9.6-block span and four-block height 
 
 Workers walk under the ends of the arms. Bring them from different sides so the nearest available sweep is within reach. The team matches its slowest walking pace and makes gradual spacing corrections. On a Crank, a vanilla lead remains the ordinary native rope and the Work Harness renders two leather traces to the fixed housing. The Gin arm assembly follows the workers while the spindle follows Create network speed. A vanilla lead renders as a single native rope from its sweep arm to the animal, while the original hub knot remains authoritative for ownership and saving. The Work Harness has two thinner leather traces from the arm; the Draft Yoke adds a rigid wooden crossbar and two heavier traces. Custom virtual tethers render a single thin trace. Unoccupied arms have no hanging equipment.
 
-An occupied hub checks its supports, crown space and the sweep disk at height three every ten ticks. A solid obstruction or missing support pauses work. Check the goggles for the reason, remove the obstruction or replace the support and wait for the next inspection. The rigid parts have collision and selection geometry matching their animated positions; flexible leads and traces are non-solid. For a custom radius R, clear a square of side 2 Ãƒâ€” ceil(R + 0.5) + 1. Each sweep is assembled from whole pixels, rounding its visual reach to the nearest sixteenth of a block. The walking radius retains its configured precision.
+An occupied hub checks its supports, crown space and the sweep disk at height three every ten ticks. A solid obstruction or missing support pauses work. Check the goggles for the reason, remove the obstruction or replace the support and wait for the next inspection. The rigid parts have collision and selection geometry matching their animated positions; flexible leads and traces are non-solid. For a custom radius R, clear a square of side 2 × ceil(R + 0.5) + 1. Each sweep is assembled from whole pixels, rounding its visual reach to the nearest sixteenth of a block. The walking radius retains its configured precision.
 
 ### Crafting
 
@@ -28,11 +28,11 @@ Read rows top to bottom. A dot is an empty slot.
 
 | Result | Pattern | Ingredients |
 | --- | --- | --- |
-| Horse Gin | `.BWB. / .GSG. / WWCWW / .GMG. / .AAA.` | 5 Ãƒâ€” 5 Mechanical Crafter matrix below |
+| Horse Gin | `.BWB. / .GSG. / WWCWW / .GMG. / .AAA.` | 5 × 5 Mechanical Crafter matrix below |
 | Work Harness | `L.L / IRI / L.L` | L leather, I iron nugget, R lead |
 | Draft Yoke | `WWW / BHB` | W oak planks, B brass ingot, H Work Harness |
 
-**Mechanical crafting only for the gin.** Face the crafters toward you and arrange 17 occupied positions in this 5 Ãƒâ€” 5 footprint. Direct the left and right halves of each row into the middle column. Route the middle column down to a single output. The center of the third row upgrades an existing Horse Crank. The other two equipment recipes use a normal crafting grid.
+**Mechanical crafting only for the gin.** Face the crafters toward you and arrange 17 occupied positions in this 5 × 5 footprint. Direct the left and right halves of each row into the middle column. Route the middle column down to a single output. The center of the third row upgrades an existing Horse Crank. The other two equipment recipes use a normal crafting grid.
 
 ```text
 . B W B .
@@ -72,28 +72,28 @@ For example, this gin requires two workers, reduces each additional contribution
 
 | Field | Default | Effect |
 | --- | --- | --- |
-| `slots` | 4 gin, 1 crank | Gin admission limit 1Ã¢â‚¬â€œ4. Lowering it keeps existing workers reserved. Release excess workers manually. No setting expands a crank. |
+| `slots` | 4 gin, 1 crank | Gin admission limit 1–4. Lowering it keeps existing workers reserved. Release excess workers manually. No setting expands a crank. |
 | `minimum` | 1 | Required concurrent workers, 1 through slots. Below this number the machine provides zero power. |
-| `radius` | 4.5 gin | Gin ring radius 3Ã¢â‚¬â€œ6. Use an attachment rated for that radius. Cranks use the worker profile. |
-| `speed` | 1 on both | Mechanical speed multiplier 0.01Ã¢â‚¬â€œ8. It does not force workers to sprint. |
-| `stress` | 2.5 gin, 1 crank | Stress multiplier 0.01Ã¢â‚¬â€œ32. |
+| `radius` | 4.5 gin | Gin ring radius 3–6. Use an attachment rated for that radius. Cranks use the worker profile. |
+| `speed` | 1 on both | Mechanical speed multiplier 0.01–8. It does not force workers to sprint. |
+| `stress` | 2.5 gin, 1 crank | Stress multiplier 0.01–32. |
 | `weights` | [1,1,1,1] | Up to four physical gin slot multipliers, each greater than 0 and at most 8. Missing weights are 1. |
-| `retention` | 1 | Gin multiplier per additional active contributor, 0.01Ã¢â‚¬â€œ1. |
-| `coverage` | 0 | Extra minimum fraction of recognized tiles, 0Ã¢â‚¬â€œ1. World path rules still apply. |
-| `min_health` | 0 | Minimum remaining fraction of max health, 0Ã¢â‚¬â€œ1. |
+| `retention` | 1 | Gin multiplier per additional active contributor, 0.01–1. |
+| `coverage` | 0 | Extra minimum fraction of recognized tiles, 0–1. World path rules still apply. |
+| `min_health` | 0 | Minimum remaining fraction of max health, 0–1. |
 | `avoid_fire`, `require_dry` | false | Stop burning workers or workers in water. Physical path and compatibility restrictions still apply. |
 | `work_ticks` | 0 | Zero disables shifts. Maximum 10,000,000 ticks. Each active tick adds one. Idle time recovers one per loaded tick. |
-| `fatigue_start` | 0.5 | Fraction of the trait-adjusted shift where optional capacity fatigue begins (0â€“0.99). |
-| `fatigue_min_stress` | 1 | Capacity multiplier at the end of the shift, 0.01â€“1. One disables the curve; RPM does not change. |
-| `rest_ticks` | 1200 | Mandatory break at the limit, 1Ã¢â‚¬â€œ10,000,000 loaded ticks. Shift state belongs to the attachment and resets on detachment. |
+| `fatigue_start` | 0.5 | Fraction of the trait-adjusted shift where optional capacity fatigue begins (0–0.99). |
+| `fatigue_min_stress` | 1 | Capacity multiplier at the end of the shift, 0.01–1. One disables the curve; RPM does not change. |
+| `rest_ticks` | 1200 | Mandatory break at the limit, 1–10,000,000 loaded ticks. Shift state belongs to the attachment and resets on detachment. |
 | `food`, `feed_ticks` | minecraft:wheat, 0 | Right-click the hub with that item to reduce the first resting slot's break by up to 10,000,000 ticks. Zero disables feeding. Use a distinct item from tools or attachments. |
-| `speed_to_stress`, `health_to_rpm` | 0 | Cross-scale the existing worker speed and health bonuses, Ã¢Ë†â€™4 through 4. Negative effective output clamps to zero. |
+| `speed_to_stress`, `health_to_rpm` | 0 | Cross-scale the existing worker speed and health bonuses, −4 through 4. Negative effective output clamps to zero. |
 | `traits` | [] | Up to eight attribute mappings, defined below. |
 | `comparator` | efficiency | Choices are efficiency, workers, working, rpm and rest. |
 
-For gin output, rank active positive contributions in physical slot order, starting at zero. Each adds `worker SU Ãƒâ€” path modifier Ãƒâ€” stress Ãƒâ€” slot weight Ãƒâ€” retention^rank`. Two 400 SU workers on a neutral track give 2,000 SU by default or 1,800 SU with retention 0.8. Four identical 400 SU workers give 4,000 SU at the same RPM as one crank. This equals ten identical cranks in stress capacity. Create receives combined SU divided by absolute generated RPM as its capacity coefficient. Zero RPM contributes zero power.
+For gin output, rank active positive contributions in physical slot order, starting at zero. Each adds `worker SU × path modifier × stress × slot weight × retention^rank`. Two 400 SU workers on a neutral track give 2,000 SU by default or 1,800 SU with retention 0.8. Four identical 400 SU workers give 4,000 SU at the same RPM as one crank. This equals ten identical cranks in stress capacity. Create receives combined SU divided by absolute generated RPM as its capacity coefficient. Zero RPM contributes zero power.
 
-**Attribute mappings.** Supply an attribute registry ID and optionally `reference` (default 1, 0.00001Ã¢â‚¬â€œ1,000,000), `rpm` and `stress` slopes (default 0, Ã¢Ë†â€™8Ã¢â‚¬â€œ8), `min` (0.25, range 0Ã¢â‚¬â€œ1), `max` (2, range 1Ã¢â‚¬â€œ8) and `required` (false). Each channel multiplies by the clamped value of `1 + slope Ãƒâ€” (value / reference Ã¢Ë†â€™ 1)`. Factors compound in list order with an 8Ãƒâ€” ceiling. A missing optional attribute contributes 1. A missing required attribute prevents work. The factors shown beside each worker describe these mappings. Existing speed and health scaling runs first. The output script receives the adjusted values.
+**Attribute mappings.** Supply an attribute registry ID and optionally `reference` (default 1, 0.00001–1,000,000), `rpm` and `stress` slopes (default 0, −8–8), `min` (0.25, range 0–1), `max` (2, range 1–8) and `required` (false). Each channel multiplies by the clamped value of `1 + slope × (value / reference − 1)`. Factors compound in list order with an 8× ceiling. A missing optional attribute contributes 1. A missing required attribute prevents work. The factors shown beside each worker describe these mappings. Existing speed and health scaling runs first. The output script receives the adjusted values.
 
 Additional trait slopes `efficiency` and `workload` default to zero:
 efficiency multiplies both base RPM and SU before the existing output-calculation script hook;
@@ -122,7 +122,7 @@ require exact supported dependency contracts and dedicated fixtures.
 - Before loading a previous beta gin, clear the overhead space and add eight floor supports. Also clear the eight neighboring cells directly above those supports (at the hub's height). If the loaded machine reports `Gin base obstructed`, move any blocking block, plant or fluid and let the structure form automatically. Existing occupants are preserved; the machine never erases them or force-loads neighboring chunks. To retain the previous balance override the gin with `{"radius":4,"speed":0.5,"stress":1.5}`. The foundation and clearance checks still apply.
 
 - Existing saved `minimumCoverage = 1.0` still requires a fully recognized path. Use 0.0 to allow safe mixed tracks. Holes, hazardous tiles and solid obstacles remain invalid. Unsupported walkable tiles add zero. Use `/createhorsepower inspect` to distinguish power and attachment problems.
-- See [worker and attachment profiles](PACKMAKERS.md) for precedence and scripting. A worker's `machines` object accepts `createhorsepower:horse_gin` and `createhorsepower:horse_crank`. Gin radius is common to the team. Worker profile movement radius applies to cranks. Use a profile with `rpm` and `stress` set to 0 to suppress output on one machine.
+- See [worker and attachment profiles](PACKMAKERS.md) for precedence and scripting. A worker's `machines` object accepts `createhorsepower:horse_gin` and `createhorsepower:horse_crank`. Gin radius is common to the team. If a reload raises the radius above an attached worker's captured equipment limit, that worker remains attached but pauses; it resumes when the radius is compatible again. Worker profile movement radius applies to cranks. Use a profile with `rpm` and `stress` set to 0 to suppress output on one machine.
 - Dragn's `dragnlivestock:o_horse` and `dragnlivestock:o_cow` inherit horse and cow defaults. Missing optional entities need no placeholder entries. See [Bionics compatibility](create-bionics.md) for robot checks.
 - For modpacks that break all vanilla leads after a few seconds, use a Work Harness immediately after selecting the worker. This cannot repair a mod that removes the lead before selection. Preserve the full log and record whether a plain fence fails too.
 - Crank saves retain the existing first worker format. Gin arms use the main record plus Sweep1 through Sweep3. Each arm tracks its own UUID, last known position, attachment backend and AI state. Do not downgrade a world while a gin or its attachments are in use.
@@ -134,7 +134,7 @@ The overhead axle follows the [Lincolnshire gin description](https://heritage-ex
 Implementation references include [MC-Modding-Src](https://github.com/UpperMoon0/MC-Modding-Src/tree/2474fa0c367e1393f805dc6157dae207626e9387) under each version's `net/minecraft/world/entity/decoration/LeashFenceKnotEntity.java`, Create's [1.20.1 generator](https://github.com/Creators-of-Create/Create/blob/mc1.20.1/dev/src/main/java/com/simibubi/create/content/kinetics/base/GeneratingKineticBlockEntity.java) and [1.21.1 Display Link sources](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/AllDisplaySources.java), and [Dragn's entity registrations](https://github.com/DragN0007/Overhauled-Livestock-1.20.1/blob/master/src/main/java/com/dragn0007/dragnlivestock/entities/EntityTypes.java).
 
 
-The matrix test uses Createâ€™s [Forge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.20.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java) and [NeoForge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java). The original 1.3.0 fixtures followed the crushing wheel examples bundled with Create 6.0.8-289 and 6.0.9-215. The current build baseline uses stable Create 6.0.8-289 (Forge) and 6.0.10-280 (NeoForge); see [the exact NeoForge source](https://github.com/Creators-of-Create/Create/tree/ac0c444d9828da3453ae8cc65338e8de063286fb). The renderer separates Createâ€™s [kinetic spindle](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/base/KineticBlockEntityRenderer.java) from the animal-driven sweep assembly.
+The matrix test uses Create’s [Forge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.20.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java) and [NeoForge recipe grid](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/crafter/RecipeGridHandler.java). The original 1.3.0 fixtures followed the crushing wheel examples bundled with Create 6.0.8-289 and 6.0.9-215. The current build baseline uses stable Create 6.0.8-289 (Forge) and 6.0.10-280 (NeoForge); see [the exact NeoForge source](https://github.com/Creators-of-Create/Create/tree/ac0c444d9828da3453ae8cc65338e8de063286fb). The renderer separates Create’s [kinetic spindle](https://github.com/Creators-of-Create/Create/blob/mc1.21.1/dev/src/main/java/com/simibubi/create/content/kinetics/base/KineticBlockEntityRenderer.java) from the animal-driven sweep assembly.
 
 ### Isolated native welfare acceptance
 
