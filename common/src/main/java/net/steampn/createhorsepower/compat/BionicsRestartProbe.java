@@ -8,10 +8,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
 import net.steampn.createhorsepower.blocks.crank.HorseCrankEngine;
 import net.steampn.createhorsepower.content.crank.RedstoneMode;
+import net.steampn.createhorsepower.content.path.MachineWorkArea;
+import net.steampn.createhorsepower.content.path.PathEvaluator;
 import net.steampn.createhorsepower.content.stats.WorkerResolver;
 import net.steampn.createhorsepower.platform.CHPApi;
 import net.steampn.createhorsepower.registry.BlockRegister;
@@ -40,6 +43,7 @@ public final class BionicsRestartProbe {
     private static int sampleFuel;
     private static int startTick;
     private static int ticks;
+    private static boolean chunkTicketsRequested;
     private static boolean initialized;
     private static boolean done;
 
@@ -70,6 +74,20 @@ public final class BionicsRestartProbe {
         level.getChunkAt(CRANK_POS);
     }
 
+    // A forced chunk may expose blocks before vanilla publishes its entity index.
+    // Wait for every exact fixture chunk to be actually entity-ticking and loaded;
+    // a successful addFreshEntity alone does not establish that precondition.
+    private static boolean fixtureChunksReady(ServerLevel level) {
+        for (int x = (CRANK_POS.getX() >> 4) - 1; x <= (CRANK_POS.getX() >> 4) + 1; x++) {
+            for (int z = (CRANK_POS.getZ() >> 4) - 1; z <= (CRANK_POS.getZ() >> 4) + 1; z++) {
+                BlockPos chunkCenter = new BlockPos((x << 4) + 8, CRANK_POS.getY(), (z << 4) + 8);
+                if (!level.isPositionEntityTicking(chunkCenter)
+                        || !level.areEntitiesLoaded(ChunkPos.asLong(chunkCenter))) return false;
+            }
+        }
+        return true;
+    }
+
     private static AbstractHorseCrankBlockEntity crank(ServerLevel level) {
         var be = level.getBlockEntity(CRANK_POS);
         need(be instanceof AbstractHorseCrankBlockEntity, "Persisted Horse Crank missing");
@@ -94,7 +112,16 @@ public final class BionicsRestartProbe {
         need(BuiltInRegistries.ENTITY_TYPE.containsKey(CHPApi.id("createbionics", "oxhauler")),
                 "Required real Bionics jar not loaded");
         need(PHASE.equals("write") || PHASE.equals("read"), "Unknown Bionics restart phase");
-        force(level);
+        if (!chunkTicketsRequested) {
+            force(level);
+            chunkTicketsRequested = true;
+        }
+        if (!fixtureChunksReady(level)) {
+            need(ticks <= 300, "Bionics restart fixture chunks did not become entity-ticking and loaded");
+            return;
+        }
+        EVIDENCE.setProperty("fixtureChunksReady", "true");
+        EVIDENCE.setProperty("fixtureReadyTick", Integer.toString(ticks));
         EVIDENCE.setProperty("phase", PHASE);
         EVIDENCE.setProperty("pid", Long.toString(ProcessHandle.current().pid()));
         if (PHASE.equals("write")) {
@@ -114,6 +141,9 @@ public final class BionicsRestartProbe {
             Mob mob = (Mob) type.create(level);
             mob.moveTo(CRANK_POS.getX() + 3.0, CRANK_POS.getY(), CRANK_POS.getZ() + 0.5, 0, 0);
             need(level.addFreshEntity(mob), "Oxhauler failed to join world");
+            need(level.getEntity(mob.getUUID()) == mob,
+                    "New Oxhauler was not in the accessible native entity index");
+            EVIDENCE.setProperty("workerIndexed", "true");
             // NeoForge's pre-join getAssembly() reports a sentinel: set AFTER add.
             set(mob, "setAssembly", 3);
             set(mob, "setFuel", 1800);
@@ -123,6 +153,11 @@ public final class BionicsRestartProbe {
             be.engine().setRedstoneMode(RedstoneMode.IGNORE);
             var stats = WorkerResolver.resolve(mob);
             need(stats.isValid(), "Real Bionics work policy rejected configured worker");
+            var path = PathEvaluator.evaluate(level, CRANK_POS,
+                    MachineWorkArea.CRANK.offsets(stats.baseStats().movementRadius()));
+            need(path.isValid() && path.invalidBlocks() == 0 && path.totalBlocks() > 0,
+                    "Real Bionics restart fixture has unwalkable ground before attachment: " + path);
+            EVIDENCE.setProperty("initialPathBlocks", Integer.toString(path.totalBlocks()));
             be.engine().attachWorker(mob, stats);
             need(be.engine().hasValidWorkingBlocks,
                     "Real Bionics restart fixture has an invalid crank path at its scanned height");
@@ -146,6 +181,7 @@ public final class BionicsRestartProbe {
 
     private static void sample(ServerLevel level) throws Exception {
         Mob mob = worker(level);
+        EVIDENCE.setProperty("workerIndexed", "true");
         AbstractHorseCrankBlockEntity be = crank(level);
         need(crankId.equals(be.engine().crankInstanceUuid()), "Crank changed identity on JVM restart");
         need(workerId.equals(be.engine().getWorkerUuid()), "Saved assignment changed on JVM restart");
@@ -192,7 +228,10 @@ public final class BionicsRestartProbe {
             ServerLevel level = server.overworld();
             if (level == null) return;
             if (++ticks > 600) throw new IllegalStateException("Bionics restart phase timed out");
-            if (!initialized) initialize(level);
+            if (!initialized) {
+                initialize(level);
+                if (!initialized) return;
+            }
             if (ticks == startTick + 85) sample(level);
             if (ticks == startTick + 150) {
                 verify(level);

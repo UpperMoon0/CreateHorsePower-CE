@@ -90,6 +90,12 @@ def main() -> None:
         result = properties(evidence)
         if result.get("status") != "PASS" or result.get("phase") != phase:
             raise RuntimeError(f"Real-mod {phase} probe failed: {result}; see {work}")
+        if (result.get("fixtureChunksReady") != "true"
+                or not 1 <= int(result.get("fixtureReadyTick", "0")) <= 300
+                or result.get("workerIndexed") != "true"):
+            raise RuntimeError(f"Native fixture or entity index was not ready: {result}")
+        if phase == "write" and int(result.get("initialPathBlocks", "0")) <= 0:
+            raise RuntimeError(f"Initial real walking path was not validated: {result}")
         if result.get("assembly") != "3":
             raise RuntimeError(f"Bionics assembly was not persisted: {result}")
         if int(result.get("tickDelta", "0")) < 40:
