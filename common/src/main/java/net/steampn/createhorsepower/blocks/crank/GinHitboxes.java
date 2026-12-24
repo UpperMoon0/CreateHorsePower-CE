@@ -33,7 +33,18 @@ public final class GinHitboxes {
     private static final Vec3 CENTER = new Vec3(.5, 0, .5);
     private static final Map<String, List<ModelBox>> MODELS = loadModels();
     public static final VoxelShape BASE = baseShape();
+    private static final VoxelShape[][] BASE_CELLS = baseCells();
     private static final Geometry EMPTY = build(72, 0, 0);
+
+    private static VoxelShape[][] baseCells() {
+        VoxelShape[][] cells = new VoxelShape[3][3];
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
+            cells[x + 1][z + 1] = Shapes.join(BASE, Shapes.box(x, 0, z, x + 1, 1, z + 1),
+                    net.minecraft.world.phys.shapes.BooleanOp.AND).move(-x, 0, -z).optimize();
+        return cells;
+    }
+
+    public static VoxelShape baseCell(int x, int z) { return BASE_CELLS[x + 1][z + 1]; }
 
     private GinHitboxes() {}
 

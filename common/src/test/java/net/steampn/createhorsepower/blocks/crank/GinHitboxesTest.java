@@ -9,6 +9,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GinHitboxesTest {
+    @Test void reservedBaseCellsPartitionTheAuthoredModelExactly() {
+        var combined = Shapes.empty();
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            var cell = GinHitboxes.baseCell(x, z);
+            assertFalse(cell.isEmpty());
+            assertTrue(cell.bounds().minX >= 0 && cell.bounds().maxX <= 1
+                    && cell.bounds().minZ >= 0 && cell.bounds().maxZ <= 1);
+            combined = Shapes.or(combined, cell.move(x, 0, z));
+        }
+        assertFalse(Shapes.joinIsNotEmpty(combined, GinHitboxes.BASE, BooleanOp.NOT_SAME));
+    }
     @Test void sideOnTipAndBeamArePickedWithoutControllerCell() {
         for(int radius=48;radius<=96;radius+=4) {
             var geometry=GinHitboxes.build(radius,0,15);

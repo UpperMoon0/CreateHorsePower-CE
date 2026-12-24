@@ -159,7 +159,15 @@ class GinModelGeometryTest(unittest.TestCase):
     def test_all_gin_models(self):
         for path in MODELS.glob("*.json"):
             with self.subTest(model=path.stem):
-                self.assertEqual(list(overlaps(list(faces(path.stem, direct=True)))), [])
+                if path.stem == "structure":
+                    # The occupied cells reserve the real base, but only the
+                    # controller renders the authored geometry. A proxy must
+                    # not add another set of visible faces.
+                    proxy = json.loads(path.read_text())
+                    self.assertFalse(proxy.get("elements", []))
+                    self.assertEqual(proxy.get("parent"), "minecraft:block/block")
+                else:
+                    self.assertEqual(list(overlaps(list(faces(path.stem, direct=True)))), [])
 
     def test_composed_gin_at_supported_radii(self):
         # Keep the fixture tied to the actual repeated part placement.

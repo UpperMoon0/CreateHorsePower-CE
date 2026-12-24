@@ -44,6 +44,15 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
             assert "createhorsepower:horse_gin" in profile["machines"]
     assert f"{data}{loot}/blocks/horse_gin.json" in names
     assert f"{assets}blockstates/horse_gin.json" in names
+    assert f"{assets}blockstates/horse_gin_structure.json" in names
+    assert f"{assets}models/block/horse_gin/structure.json" in names
+    assert f"{assets}models/item/horse_gin_structure.json" not in names
+    assert f"{data}{loot}/blocks/horse_gin_structure.json" not in names
+    for cls in ("blocks/crank/GinStructure", "blocks/crank/GinStructuralBlock",
+                "blocks/crank/GinPerimeter", "blocks/crank/GinNeighborRefresh",
+                "blocks/crank/GinNeighborRefreshData", "blocks/horse_crank/GinStructuralPlatformBlock"):
+        assert f"net/steampn/createhorsepower/{cls}.class" in names
+
     parts = ["block", "inner", "item", "mast", "drum", "rim", "brace", "band", "cap", "tip", "yoke"]
     parts.extend(f"{name}_{n}" for n in (1, 2, 4, 8, 16) for name in ("beam", "strap"))
     face_axes = {"north": (0, 1), "south": (0, 1), "east": (2, 1), "west": (2, 1),
@@ -55,7 +64,10 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
             assert all(-16 <= lo < hi <= 32 for lo, hi in zip(box["from"], box["to"]))
             assert box.get("rotation", {}).get("angle", 0) in (-45, -22.5, 0, 22.5, 45)
             assert all(f["texture"][1:] in model["textures"] for f in box["faces"].values())
-            assert all(isinstance(n, int) for n in box["from"] + box["to"])
+            # Model fixes use narrow 1/16-texel offsets to eliminate coplanar
+            # faces, not unrestricted fractional model coordinates.
+            assert all(type(n) in (int, float) and n * 16 == round(n * 16)
+                       for n in box["from"] + box["to"])
             size = [hi - lo for lo, hi in zip(box["from"], box["to"])]
             for direction, face in box["faces"].items():
                 axes = face_axes[direction]
@@ -63,7 +75,10 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
                     axes = axes[::-1]
                 assert all(isinstance(n, int) and 0 <= n <= 16 for n in face["uv"])
                 u, v, end_u, end_v = face["uv"]
-                assert (abs(end_u - u), abs(end_v - v)) == tuple(size[i] for i in axes), (
+                # A tiny anti-z-fighting inset may change a physical edge by
+                # at most 1/8 texel, while texture UVs remain integer texels.
+                assert all(abs(texels - size[i]) <= 0.125
+                           for texels, i in zip((abs(end_u - u), abs(end_v - v)), axes)), (
                     part, box["name"], direction, face["uv"], size)
                 if face["texture"] == "#shaft":
                     assert 6 <= min(u, end_u) and max(u, end_u) <= 10
@@ -72,9 +87,10 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
     # Packaging checks do not establish graphical playback; make sure the actual
     # registration classes and NBT schematic required by both scenes survive.
     for cls in ("client/ponders/HorseCrankPonderPlugin",
-                "client/ponders/HorseCrankBaseScene", "registry/PonderRegister"):
+                "client/ponders/HorseCrankBaseScene", "client/ponders/AnimalPonderMotion",
+                "client/ponders/PonderSweepPreview", "registry/PonderRegister"):
         assert f"net/steampn/createhorsepower/{cls}.class" in names
-    for name, dimensions in (("horse_crank_intro", (8, 5, 8)), ("horse_gin_intro", (11, 5, 11))):
+    for name, dimensions in (("horse_crank_intro", (8, 5, 8)), ("horse_gin_intro", (11, 7, 11))):
         schematic = gzip.decompress(jar.read(f"{assets}ponder/horse_crank/{name}.nbt"))
         assert schematic[0] == 10 and b"palette" in schematic and b"blocks" in schematic, (
             "Missing or invalid Ponder schematic root compound")
@@ -84,6 +100,14 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
             f"Ponder schematic footprint does not match {name}")
 
     assert "net/steampn/createhorsepower/blocks/crank/AnimalPowerDisplay.class" in names
+    for cls in ("AttachmentItem", "AttachmentItemTooltip"):
+        assert f"net/steampn/createhorsepower/content/attachment/{cls}.class" in names
+    for locale in ("en_us", "en_ud"):
+        translations = json.loads(jar.read(f"{assets}lang/{locale}.json"))
+        assert all(f"tooltip.createhorsepower.attachment.{key}" in translations
+                   for key in ("harness.default", "yoke.default", "lead_worker", "click_hub",
+                               "work_tether", "detach", "datapack"))
+
 
 
 def verify(path: Path, platform: str) -> dict:
@@ -108,11 +132,16 @@ def verify(path: Path, platform: str) -> dict:
             assert config["refmap"] in files, f"{path}: configured refmap is missing"
         assert CRANK_CONFIG in files, f"{path}: missing crank mixin config"
         crank_config = json.loads(jar.read(CRANK_CONFIG))
-        assert crank_config["required"] and crank_config["mixins"] == ["LeashFenceKnotMixin"], (
-            f"{path}: missing required crank leash hook"
+        required_crank_mixins = {
+            "LeashFenceKnotMixin", "GinClipContextAccessor", "GinLevelGeometryMixin",
+            "GinUsePacketMixin", "GinBreakPacketMixin",
+        }
+        assert crank_config["required"] and set(crank_config["mixins"]) == required_crank_mixins, (
+            f"{path}: required crank leash and Gin geometry/interaction hooks differ"
         )
-        crank_class = crank_config["package"].replace(".", "/") + "/LeashFenceKnotMixin.class"
-        assert crank_class in files, f"{path}: missing crank mixin class"
+        crank_package = crank_config["package"].replace(".", "/")
+        for mixin in required_crank_mixins:
+            assert f"{crank_package}/{mixin}.class" in files, f"{path}: missing required crank mixin {mixin}"
         if platform == "forge":
             metadata = tomllib.loads(jar.read("META-INF/mods.toml").decode())
             manifest = jar.read("META-INF/MANIFEST.MF").decode().replace("\r\n ", "")

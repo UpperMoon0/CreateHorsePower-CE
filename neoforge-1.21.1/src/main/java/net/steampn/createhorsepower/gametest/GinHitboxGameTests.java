@@ -13,4 +13,12 @@ public final class GinHitboxGameTests {
     public static void ginRigidPartCollisionAndRaycast(GameTestHelper helper){
         GinHitboxScenarios.geometry(helper);
     }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginStructuralFormationAndCleanup(GameTestHelper helper){
+        GinStructureScenarios.formationAndCleanup(helper, helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL), helper.makeMockPlayer(net.minecraft.world.level.GameType.CREATIVE));
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginStructuralLegacyAndOrphan(GameTestHelper helper){
+        GinStructureScenarios.legacyAndOrphan(helper);
+    }
 }

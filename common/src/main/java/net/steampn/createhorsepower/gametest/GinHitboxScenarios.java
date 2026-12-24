@@ -55,7 +55,15 @@ final class GinHitboxScenarios {
             probe.move(MoverType.SELF,new Vec3(0,0,2));
             h.assertTrue(probe.getZ()<origin.z-.2,"Native moving entity passed through outer beam");
             probe.discard();
-            h.setBlock(CENTER,Blocks.AIR);
+            // Native exact outer-beam ray resolves the one master. Breaking it
+            // by this hit must clean every reserved physical cell.
+            h.assertTrue(level.destroyBlock(ray.getBlockPos(),true),"Remote selected Gin could not be destroyed");
+            for (BlockPos part : net.steampn.createhorsepower.blocks.crank.GinStructure.parts(pos))
+                h.assertTrue(level.getBlockState(part).isAir(),"Remote selected Gin left a structural proxy");
+            int ginDrops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new AABB(pos).inflate(3), e -> e.getItem().is(BlockRegister.HORSE_GIN.get().asItem()))
+                    .stream().mapToInt(e -> e.getItem().getCount()).sum();
+            h.assertTrue(ginDrops==1,"Remote selected Gin must drop exactly one machine");
             h.assertTrue(level.clip(new ClipContext(a,b,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,probe)).getType()==HitResult.Type.MISS,
                     "Removed Gin left a phantom ray target");
             h.assertTrue(!intersects(level,solid),"Removed Gin left an outer collision");

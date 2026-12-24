@@ -36,7 +36,7 @@ public final class AttachmentDurabilityScenario {
         h.setBlock(center, mode == AttachmentMode.YOKE ? BlockRegister.HORSE_GIN.get() : BlockRegister.HORSE_CRANK.get());
         var crank = HorsePowerGameScenarios.requireCrank(h, center);
         var engine = crank.engine();
-        engine.setRedstoneMode(net.steampn.createhorsepower.content.crank.RedstoneMode.HIGH_STOPS);
+        crank.setRedstoneMode(net.steampn.createhorsepower.content.crank.RedstoneMode.HIGH_STOPS);
         var horse = h.spawn(EntityType.HORSE, center.east(3));
         horse.setNoAi(false);
         WorkerStats stats = new WorkerStats(16f, 32f, 3f, 0f, WorkerStats.DEFAULT_SPEED_REF,
@@ -49,14 +49,17 @@ public final class AttachmentDurabilityScenario {
         equipment.setDamageValue(37);
         h.assertTrue(CHPApi.itemStacks().attachmentWear(equipment) == 0, "Fresh equipment starts at zero wear");
         engine.attachWorker(horse, worker, profile, equipment, true);
-        h.setBlock(center.below(), Blocks.REDSTONE_BLOCK);
+        // Gin reads the 12 exterior control faces, never the shaft/foundation.
+        // Keep the original under-crank input for the single-worker machine.
+        BlockPos power = mode == AttachmentMode.YOKE ? center.east(2) : center.below();
+        h.setBlock(power, Blocks.REDSTONE_BLOCK);
         engine.afterHostTick();
         h.assertTrue(!engine.isWorking(), "Redstone stops worker");
         h.assertTrue(!WorkerAttachmentControl.wearAfterSuccessfulWork(horse, worldCenter, UUID.randomUUID()),
                 "Foreign machine cannot wear even an owned work item");
         var marker = horse.getPersistentData().getCompound(WorkerAttachmentControl.MARKER_KEY);
         h.assertTrue(marker.getInt("EquipmentWearTicks") == 0, "Idle or foreign calls do not wear equipment");
-        h.setBlock(center.below(), Blocks.COBBLESTONE);
+        h.setBlock(power, mode == AttachmentMode.YOKE ? Blocks.AIR : Blocks.COBBLESTONE);
         // Run exactly one successful engine tick, with normal movement and fuel gates.
         engine.afterHostTick();
         h.assertTrue(engine.isWorking() && marker.getInt("EquipmentWearTicks") == 1,

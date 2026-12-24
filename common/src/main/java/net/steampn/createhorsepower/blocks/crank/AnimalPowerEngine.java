@@ -48,6 +48,11 @@ public class AnimalPowerEngine {
 
         BlockPos pos();
 
+        default boolean hasRedstoneSignal() {
+            var level = level();
+            return level != null && level.hasNeighborSignal(pos());
+        }
+
         BlockState blockState();
 
         boolean hasWorkerProperty();
@@ -230,7 +235,7 @@ public class AnimalPowerEngine {
     public boolean isStoppedByRedstone() {
         Level level = level();
         if (level == null) return false;
-        boolean signal = level.hasNeighborSignal(host.pos());
+        boolean signal = host.hasRedstoneSignal();
         return switch (redstoneMode) {
             case HIGH_STOPS -> signal;
             case HIGH_RUNS -> !signal;
@@ -1033,7 +1038,7 @@ public class AnimalPowerEngine {
 
         // Preserve the original lifecycle ordering: kinetic/redstone refreshes
         // happen before Create evaluates this generator in its host tick.
-        boolean currentRedstone = level.hasNeighborSignal(host.pos());
+        boolean currentRedstone = host.hasRedstoneSignal();
         if (currentRedstone != lastRedstoneState) {
             lastRedstoneState = currentRedstone;
             host.refreshKinetic();
@@ -1653,7 +1658,7 @@ public class AnimalPowerEngine {
 
     double walkingStep() {
         if (cachedWorkerMob == null) return Double.POSITIVE_INFINITY;
-        return WorkerOrbitMovement.angularDeltaPerTick(walkingSpeed(cachedWorkerMob), workerRadius, 1);
+        return Math.abs(WorkerOrbitMovement.angularDeltaPerTick(walkingSpeed(cachedWorkerMob), workerRadius, 1));
     }
 
     private static double walkingSpeed(Mob mob) {

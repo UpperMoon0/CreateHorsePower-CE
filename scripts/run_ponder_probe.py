@@ -47,11 +47,17 @@ def main() -> None:
          "--no-daemon", "--stacktrace", "--max-workers=2"], root, log, args.timeout)
     latest = (work / "logs/latest.log").read_text(encoding="utf-8", errors="replace")
     for component in ("horse_crank", "horse_gin"):
-        screenshot = work / "chp-ponder-evidence" / f"{component}.png"
-        if f"CHP_PONDER_PLAYBACK_PASS createhorsepower:{component}" not in latest or not screenshot.is_file():
-            raise RuntimeError(f"Missing real playback/screenshot evidence: {component}")
-        if screenshot.stat().st_size <= 100 or screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
-            raise RuntimeError(f"Invalid framebuffer evidence: {component}")
+        if (f"CHP_PONDER_PLAYBACK_PASS createhorsepower:{component}" not in latest
+                or f"CHP_PONDER_GAIT_PASS createhorsepower:{component}" not in latest or f"CHP_PONDER_DIRECTION_PASS createhorsepower:{component}" not in latest):
+            raise RuntimeError(f"Missing real playback and rendered gait evidence: {component}")
+    for stage in (
+        "horse_crank", "horse_crank_horse", "horse_crank_cow", "horse_crank_stopped",
+        "horse_gin", "horse_gin_foundation", "horse_gin_full_team", "horse_gin_stopped",
+        "horse_gin_resumed", "horse_gin_redstone_stopped", "horse_gin_redstone_resumed", "horse_gin_released",
+    ):
+        screenshot = work / "chp-ponder-evidence" / f"{stage}.png"
+        if not screenshot.is_file() or screenshot.stat().st_size <= 100 or screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            raise RuntimeError(f"Missing or invalid framebuffer evidence: {stage}")
     if "CHP_PONDER_PLAYBACK_SUITE_PASS" not in latest:
         raise RuntimeError("Ponder suite did not finish")
     print(f"CHP_PONDER_CLIENT_ACCEPTANCE PASS {args.project}", flush=True)

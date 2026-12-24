@@ -33,6 +33,25 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     private String clientWorkers;
     private net.minecraft.nbt.CompoundTag clientGinTooltip;
     private int lastSignal = -1;
+    private int lastPerimeterOutputs = -1;
+    private long perimeterSignalTick = Long.MIN_VALUE;
+    private boolean perimeterSignal;
+
+    void invalidatePerimeterSignal() {
+        perimeterSignalTick = Long.MIN_VALUE;
+    }
+
+    @Override
+    public boolean hasRedstoneSignal() {
+        if (!isGin()) return level != null && level.hasNeighborSignal(worldPosition);
+        if (level == null) return false;
+        long tick = level.getGameTime();
+        if (perimeterSignalTick != tick) {
+            perimeterSignal = GinPerimeter.hasSignal(level, worldPosition);
+            perimeterSignalTick = tick;
+        }
+        return perimeterSignal;
+    }
     private float syncedRadius = 4.5f;
     private float syncedOutput;
     private float syncedCapacity;
@@ -101,6 +120,8 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         GinSpatialIndex.unregister(this);
         ginIndexed = false;
         super.setLevel(level);
+        invalidatePerimeterSignal();
+        lastPerimeterOutputs = -1;
         ginIndexed = GinSpatialIndex.register(this);
     }
 
@@ -483,7 +504,14 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
             if (kineticDirty) { kineticDirty = false; refreshKinetic(); }
             if (syncDirty) { syncDirty = false; syncToClient(); }
             int signal = HorseCrankInteractions.comparatorOutput(level, worldPosition);
-            if (lastSignal != signal) {
+            if (isGin()) {
+                int mask = GinPerimeter.loadedOutputPorts(level, worldPosition);
+                if (lastSignal != signal || lastPerimeterOutputs != mask) {
+                    lastSignal = signal;
+                    lastPerimeterOutputs = mask;
+                    GinPerimeter.notifyComparatorOutputs(level, worldPosition, mask);
+                }
+            } else if (lastSignal != signal) {
                 lastSignal = signal;
                 level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
             }

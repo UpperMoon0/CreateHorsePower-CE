@@ -25,10 +25,12 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
                               int light, int overlay) {
         // The output spindle alone uses kinetic RPM (or its Flywheel visual).
         super.renderSafe(be, ticks, pose, buffers, light, overlay);
+        net.steampn.createhorsepower.client.ponders.PonderPlaybackProbe.spindleRendered(be);
         if (!be.isGin()) return;
         var model = new Assembly(pose, buffers.getBuffer(RenderType.solid()), be.getBlockState(), light);
         var origin = Vec3.atBottomCenterOf(be.getBlockPos());
-        double angle = be.sweepAngle(ticks);
+        var preview = net.steampn.createhorsepower.client.ponders.PonderSweepPreview.get(be);
+        double angle = preview == null ? be.sweepAngle(ticks) : preview.angle(be, ticks);
         pose.pushPose();
         pose.translate(.5, 0, .5);
         pose.mulPose(Axis.YP.rotation((float) -angle));
@@ -44,7 +46,7 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
         int radius = Math.round(16 * be.sweepRadius());
         for (int i = 0; i < 4; i++) {
             model.sweep(radius);
-            var worker = be.sweepWorker(i);
+            var worker = preview == null ? be.sweepWorker(i) : preview.worker(i);
             if (worker != null) {
                 var local = worker.getPosition(ticks).subtract(origin).yRot((float) (angle + i * Math.PI / 2));
                 double shoulder = 16 * (local.y + worker.getBbHeight() * .78);

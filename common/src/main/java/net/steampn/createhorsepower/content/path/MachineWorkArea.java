@@ -57,19 +57,26 @@ public enum MachineWorkArea {
     public String inspectStructure(Level level, BlockPos center, float radius) {
         return inspectStructure(new StructureProbe() {
             @Override public boolean loaded(int x, int y, int z) {
-                return level.hasChunkAt(center.offset(x, y, z));
+                return MachineWorkArea.this == GIN
+                        ? net.steampn.createhorsepower.blocks.crank.GinStructure.loaded(level, center.offset(x, y, z))
+                        : level.hasChunkAt(center.offset(x, y, z));
             }
 
             @Override public boolean clear(int x, int y, int z) {
                 BlockPos pos = center.offset(x, y, z);
                 var state = level.getBlockState(pos);
-                // Directly adjacent controls/readouts sit at the foot of the hub,
-                // not in the sweep or crown above it. Do not exempt arbitrary solids.
-                if (MachineWorkArea.this == GIN && y == 0 && Math.abs(x) + Math.abs(z) == 1) {
-                    if (state.getBlock() instanceof net.minecraft.world.level.block.DiodeBlock) return true;
-                    if (state.is(com.simibubi.create.AllBlocks.DISPLAY_LINK.get())
-                            && state.getValue(com.simibubi.create.content.redstone.displayLink.DisplayLinkBlock.FACING)
-                            == Direction.getNearest(x, 0, z)) return true;
+                if (MachineWorkArea.this == GIN && y == 0) {
+                    // The eight actual structural cells form the machine itself,
+                    // and only cells owned by this exact hub are exempted.
+                    if (center.equals(net.steampn.createhorsepower.blocks.crank.GinStructure.owner(level, pos))) return true;
+                    Direction outward = net.steampn.createhorsepower.blocks.crank.GinPerimeter.outward(center, pos);
+                    if (outward != null) {
+                        if (state.getBlock() instanceof net.minecraft.world.level.block.DiodeBlock
+                                || state.is(net.minecraft.world.level.block.Blocks.REDSTONE_BLOCK)) return true;
+                        if (state.is(com.simibubi.create.AllBlocks.DISPLAY_LINK.get())
+                                && state.getValue(com.simibubi.create.content.redstone.displayLink.DisplayLinkBlock.FACING)
+                                == outward) return true;
+                    }
                 }
                 return state.getCollisionShape(level, pos).isEmpty();
             }

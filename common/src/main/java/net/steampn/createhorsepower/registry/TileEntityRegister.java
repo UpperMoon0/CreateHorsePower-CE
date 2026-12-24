@@ -13,8 +13,10 @@ public final class TileEntityRegister {
     public static void register() {
         CreateHorsePower.CREATE_REGISTRATE.displaySource("animal_power",
                 net.steampn.createhorsepower.blocks.crank.AnimalPowerDisplay::new)
-                .onRegisterAfter(net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE, source ->
-                        com.simibubi.create.api.behaviour.display.DisplaySource.BY_BLOCK_ENTITY.add(HORSE_CRANK.get(), source))
+                .onRegisterAfter(net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE, source -> {
+                    com.simibubi.create.api.behaviour.display.DisplaySource.BY_BLOCK_ENTITY.add(HORSE_CRANK.get(), source);
+                    com.simibubi.create.api.behaviour.display.DisplaySource.BY_BLOCK.add(BlockRegister.GIN_STRUCTURE.get(), source);
+                })
                 .register();
     }
 }

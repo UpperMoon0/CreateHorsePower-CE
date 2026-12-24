@@ -118,6 +118,7 @@ public class CreateHorsePower {
     public void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             WorkerRecoveryQueue.process(serverLevel);
+            net.steampn.createhorsepower.blocks.crank.GinNeighborRefreshData.process(serverLevel);
         }
     }
 

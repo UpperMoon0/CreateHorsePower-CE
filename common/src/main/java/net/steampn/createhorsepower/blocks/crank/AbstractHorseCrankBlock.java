@@ -59,7 +59,7 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
             return CHPShapes.HORSE_CRANK;
         // The actual level raycast tests all rigid parts exactly, without the
         // broad voxel outline falsely intersecting a neighboring empty cell.
-        if (GinSpatialIndex.vanillaClip()) return GinHitboxes.BASE;
+        if (GinSpatialIndex.vanillaClip()) return GinHitboxes.baseCell(0, 0);
         var geometry = getter.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be && be.isGin()
                 ? be.ginGeometry() : GinHitboxes.emptyGin();
         // A player looking at an individual part should outline that rigid
@@ -76,14 +76,21 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
     public @NotNull VoxelShape getCollisionShape(BlockState state, BlockGetter getter, BlockPos pos, CollisionContext context) {
         // Other-level accessors and placement checks retain the visible base.
         // Live Level queries supplement it with the actual rotating assembly.
-        if (gin) return GinHitboxes.BASE;
+        if (gin) return GinHitboxes.baseCell(0, 0);
         return CHPShapes.HORSE_CRANK;
     }
 
     @Nullable
     @Override
     public BlockState getStateForPlacement(@NotNull BlockPlaceContext context) {
+        if (gin && !GinStructure.canPlace(context.getLevel(), context.getClickedPos())) return null;
         return super.getStateForPlacement(context);
+    }
+
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moving) {
+        super.onPlace(state, level, pos, oldState, moving);
+        if (gin && oldState.getBlock() != state.getBlock() && !level.isClientSide()) GinStructure.ensure(level, pos);
     }
 
     @Override
@@ -91,6 +98,7 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
         if (pState.getBlock() != pNewState.getBlock() && pLevel.getBlockEntity(pPos) instanceof AbstractHorseCrankBlockEntity be) {
             be.onCrankRemoved();
         }
+        if (gin && pState.getBlock() != pNewState.getBlock()) GinStructure.cleanup(pLevel, pPos);
         super.onRemove(pState, pLevel, pPos, pNewState, pIsMoving);
     }
 

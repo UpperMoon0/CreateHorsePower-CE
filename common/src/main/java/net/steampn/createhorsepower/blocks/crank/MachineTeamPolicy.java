@@ -114,12 +114,11 @@ abstract class MachineTeamPolicy {
         }
 
         private int prepare(AbstractHorseCrankBlockEntity host) {
-            if (host.occupied() == 0) {
-                nextInspection = 0;
-                structureProblem = "";
-            } else if (--nextInspection <= 0) {
+            String baseProblem = GinStructure.ensure(host.level(), host.pos());
+            if (!baseProblem.isEmpty() || --nextInspection <= 0 || host.occupied() == 0) {
                 nextInspection = 10;
-                String problem = policy.workArea().inspectStructure(host.level(), host.pos(), host.sweepRadius());
+                String problem = !baseProblem.isEmpty() ? baseProblem
+                        : host.occupied() == 0 ? "" : policy.workArea().inspectStructure(host.level(), host.pos(), host.sweepRadius());
                 if (!structureProblem.equals(problem)) {
                     structureProblem = problem;
                     host.syncToClient();

@@ -32,9 +32,9 @@ public final class GinTooltip {
         if (machine.level() != null)
             tag.putInt("Signal", HorseCrankInteractions.comparatorOutput(machine.level(), machine.pos()));
         String status;
-        if (machine.occupied() == 0) status = "empty";
+        if (!structureProblem.isEmpty()) status = structureStatus(structureProblem);
+        else if (machine.occupied() == 0) status = "empty";
         else if (machine.isStoppedByRedstone()) status = "redstone";
-        else if (!structureProblem.isEmpty()) status = structureStatus(structureProblem);
         else if (rpm != 0) status = "working";
         else if (machine.occupied() < rules.minimum()) status = "minimum";
         else status = "idle";
@@ -56,6 +56,8 @@ public final class GinTooltip {
             case "Sweep obstructed" -> "sweep_obstructed";
             case "Missing 3x3 foundation" -> "missing_foundation";
             case "Crown obstructed" -> "crown_obstructed";
+            case GinStructure.UNAVAILABLE -> "waiting_area";
+            case GinStructure.OBSTRUCTED -> "base_obstructed";
             default -> "structure_invalid";
         };
     }
