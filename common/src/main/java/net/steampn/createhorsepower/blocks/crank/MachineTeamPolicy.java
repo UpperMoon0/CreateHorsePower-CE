@@ -113,7 +113,47 @@ abstract class MachineTeamPolicy {
             return delta;
         }
 
-        private int prepare(AbstractHorseCrankBlockEntity host) {
+        /**
+         * A callback can invalidate any original reservation, including an
+         * already-running arm and an arm excluded from this tick's work.
+         * The candidate set only shrinks; no arm restarts during stabilization.
+         */
+        private int stabilize(int mask, long[] revisions, int transitioned) {
+            int previous;
+            do {
+                previous = mask;
+                boolean invalidated = false;
+                for (int i = 0; i < arms.length; i++) {
+                    if (!arms[i].sameLiveRevision(revisions[i]) || arms[i].getWorkerUuid() == null) {
+                        mask &= ~(1 << i);
+                        continue;
+                    }
+                    boolean wasWorking = arms[i].isWorking();
+                    boolean live = arms[i].validatePreparedAttachment(revisions[i]);
+                    // A validation-triggered stop/detach may notify scripts even
+                    // for an arm already absent from the candidate mask.
+                    if (!live && (wasWorking || !arms[i].sameLiveRevision(revisions[i])))
+                        invalidated = true;
+                    int bit = 1 << i;
+                    if (!live || !arms[i].canPhysicallyWork() || ((transitioned & bit) != 0 && !arms[i].isWorking()))
+                        mask &= ~bit;
+                }
+                if (Integer.bitCount(mask) < policy.rules().minimum()) mask = 0;
+                boolean stopped = false;
+                for (int i = 0; i < arms.length; i++) {
+                    if ((mask & (1 << i)) == 0 && arms[i].sameLiveRevision(revisions[i]) && arms[i].isWorking()) {
+                        arms[i].transitionWork(false);
+                        stopped = true;
+                    }
+                }
+                // Stop notifications can mutate another arm even if the mask
+                // was already zero; recheck the entire original snapshot.
+                if (!stopped && !invalidated && previous == mask) break;
+            } while (true);
+            return mask;
+        }
+
+        private int prepare(AbstractHorseCrankBlockEntity host, long[] revisions) {
             String baseProblem = GinStructure.ensure(host.level(), host.pos());
             if (!baseProblem.isEmpty() || --nextInspection <= 0 || host.occupied() == 0) {
                 nextInspection = 10;
@@ -126,15 +166,23 @@ abstract class MachineTeamPolicy {
             }
             int willing = 0;
             for (int i = 0; i < arms.length; i++) {
-                if (arms[i].getWorkerUuid() != null && arms[i].prepareWork()) willing |= 1 << i;
+                if (arms[i].getWorkerUuid() != null && arms[i].sameLiveRevision(revisions[i])
+                        && arms[i].prepareWork() && arms[i].sameLiveRevision(revisions[i])) willing |= 1 << i;
             }
             int minimum = policy.rules().minimum();
             if (!structureProblem.isEmpty() || Integer.bitCount(willing) < minimum) return 0;
             // Fire veto hooks before moving any worker or consuming fuel.
             for (int i = 0; i < arms.length; i++) {
-                if ((willing & (1 << i)) != 0 && !arms[i].allowStart()) willing &= ~(1 << i);
+                if ((willing & (1 << i)) != 0 && (!arms[i].sameLiveRevision(revisions[i])
+                        || !arms[i].allowStart() || !arms[i].sameLiveRevision(revisions[i]))) willing &= ~(1 << i);
             }
-            if (Integer.bitCount(willing) < minimum) return 0;
+            // An earlier worker may lose its live backend even without changing
+            // its reservation epoch during a later sweep's start callback.
+            return willing;
+        }
+
+        private void alignTeam(AbstractHorseCrankBlockEntity host, int willing) {
+            if (willing == 0) return;
             float direction = host.theoreticalSpeed();
             if (direction == 0) direction = arms[Integer.numberOfTrailingZeros(willing)].direction();
             teamStep = Double.POSITIVE_INFINITY;
@@ -146,13 +194,32 @@ abstract class MachineTeamPolicy {
                 teamStep = Math.min(teamStep, arm.walkingStep());
                 if (!Double.isFinite(phase) && arm.isWorking()) phase = arm.orbitAngle() - i * Math.PI / 2;
             }
-            return willing;
         }
 
         @Override void tick(AbstractHorseCrankBlockEntity host) {
-            int mask = prepare(host);
+            long[] revisions = new long[arms.length];
+            for (int i = 0; i < arms.length; i++) revisions[i] = arms[i].lifecycleRevision();
+            // All synchronous start/stop transitions settle before the team
+            // performs any physical work. No script callback on the last arm
+            // can authorize stale movement/fuel in an earlier arm.
+            int transitioned = 0;
+            int mask = stabilize(prepare(host, revisions), revisions, transitioned);
             for (int i = 0; i < arms.length; i++) {
-                if (arms[i].getWorkerUuid() != null) arms[i].finishWork((mask & (1 << i)) != 0);
+                if (arms[i].getWorkerUuid() != null && arms[i].sameLiveRevision(revisions[i]))
+                    arms[i].transitionWork((mask & (1 << i)) != 0);
+                transitioned |= 1 << i;
+                mask = stabilize(mask, revisions, transitioned);
+            }
+            alignTeam(host, mask);
+            for (int i = 0; i < arms.length; i++) {
+                if (arms[i].getWorkerUuid() != null && arms[i].sameLiveRevision(revisions[i]))
+                    arms[i].commitWorkTick((mask & (1 << i)) != 0);
+                // A real failed step, fuel failure, wear or completed shift may
+                // trigger a callback. Previously committed work remains real,
+                // but later work and the final output must use the live team.
+                int prior = mask;
+                mask = stabilize(mask, revisions, transitioned);
+                if (prior != mask) alignTeam(host, mask);
             }
         }
 

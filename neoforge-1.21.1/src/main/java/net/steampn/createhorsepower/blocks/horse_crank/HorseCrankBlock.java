@@ -64,7 +64,7 @@ public class HorseCrankBlock extends AbstractHorseCrankBlock implements IBE<Hors
         if (!stack.isEmpty() && level.getBlockEntity(pos) instanceof net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity machine
                 && machine.tryFeed(stack, player)) return mapUse(HorseCrankInteractions.Outcome.SUCCESS);
         if (stack.is(CHPTags.Items.ATTACHMENT_ITEMS) || AttachmentProfileRegistry.resolve(stack).isPresent()) {
-            return mapUse(HorseCrankInteractions.attachAt(level, pos, state, player, stack));
+            return mapUse(HorseCrankInteractions.attachAt(level, pos, state, player, stack, hand));
         }
 
         if (!stack.isEmpty()) {

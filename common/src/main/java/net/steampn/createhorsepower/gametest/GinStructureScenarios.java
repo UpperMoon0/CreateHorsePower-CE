@@ -255,7 +255,29 @@ final class GinStructureScenarios {
         var item = new ItemStack(BlockRegister.HORSE_GIN.get(), 2);
         player.setItemInHand(InteractionHand.MAIN_HAND, item);
         var hit = new BlockHitResult(Vec3.atCenterOf(hub), Direction.UP, hub, false);
+        // Native center checks alone would accept this placement. A real mob
+        // overlaps only an east base part's slab, with the hub itself clear.
+        var blocker = h.spawn(net.minecraft.world.entity.EntityType.PIG, CENTER.east());
+        var proxy = hub.east();
+        var future = BlockRegister.GIN_STRUCTURE.get().defaultBlockState()
+                .setValue(GinStructuralBlock.DX,2).setValue(GinStructuralBlock.DZ,1);
+        var collision = net.minecraft.world.phys.shapes.CollisionContext.of(player);
+        blocker.setPos(proxy.getX()+.5,proxy.getY(),proxy.getZ()+.5);
+        h.assertTrue(level.isUnobstructed(BlockRegister.HORSE_GIN.get().defaultBlockState(),hub,collision)
+                        && !level.isUnobstructed(future,proxy,collision),
+                "Collision fixture must block the actual east proxy but not center hub");
         var result = item.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        h.assertTrue(!result.consumesAction() && item.getCount()==2 && level.getBlockState(hub).is(Blocks.SNOW)
+                        && level.getBlockEntity(hub)==null && drops(h,hub)==0,
+                "Obstructed proxy placement changed the hub, item count, or loot");
+        for (BlockPos part : GinStructure.parts(hub))
+            h.assertTrue(level.getBlockState(part).isAir(),"Obstructed proxy placement leaked structure");
+        // Keep the mob inside the same block column, but above the model's
+        // actual slab. The placement must not treat the proxy as a full cube.
+        blocker.setPos(proxy.getX()+.5,proxy.getY()+.8,proxy.getZ()+.5);
+        h.assertTrue(level.isUnobstructed(future,proxy,collision),
+                "Fixture must clear the exact slab without leaving the proxy block");
+        result = item.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
         h.assertTrue(!result.consumesAction() && item.getCount() == 2, "Cancelled native placement consumed the machine");
         h.assertTrue(level.getBlockState(hub).is(Blocks.SNOW) && level.getBlockEntity(hub) == null,
                 "Cancelled placement failed to restore the replaceable root");
@@ -266,6 +288,7 @@ final class GinStructureScenarios {
         result = item.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
         h.assertTrue(result.consumesAction() && item.getCount() == 1, "Authorized native placement failed or miscounted items");
         assertFormed(h, hub);
+        blocker.discard();
         level.destroyBlock(hub, false);
         assertRemoved(h, hub);
     }

@@ -81,6 +81,15 @@ public final class WelfareFatigueScenario {
                             "Expired workload-adjusted shift must enter attached rest");
                 }).thenExecute(() -> {
                     int before = snapshot(crank[0]).getInt("RestTicks");
+                    var persistent = horse[0].getPersistentData();
+                    var key = net.steampn.createhorsepower.blocks.crank.WorkerAttachmentControl.MARKER_KEY;
+                    var marker = persistent.getCompound(key).copy();
+                    persistent.remove(key);
+                    h.assertTrue(crank[0].engine().isWorkerResolved()
+                                    && !crank[0].tryFeed(food, player) && food.getCount() == 2
+                                    && snapshot(crank[0]).getInt("RestTicks") == before,
+                            "Same-tick ownership loss must not consume feed or shorten rest");
+                    persistent.put(key, marker);
                     h.assertTrue(crank[0].tryFeed(food, player) && food.getCount() == 1,
                             "Resting worker must consume exactly one configured feed");
                     h.assertTrue(snapshot(crank[0]).getInt("RestTicks") == Math.max(0, before - 25),

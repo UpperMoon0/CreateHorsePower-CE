@@ -77,6 +77,8 @@ final class ScriptAndDisplayScenario {
         var changedPath = hooks.firePathEvaluated(pos, level, sample);
         helper.assertTrue(changedPath[0] == 0.25f && changedPath[1] == 1.25f,
                 "Actual JavaScript path overrides must be absolute values");
+        AttachmentTransactionScenario.run(helper);
+        net.steampn.createhorsepower.blocks.crank.GinCrossArmCallbackScenario.run(helper);
         LogUtils.getLogger().info("CHP_KUBE_SEMANTIC_PASS {}", System.getenv("CHP_KUBE_SEMANTIC_RUN"));
         helper.succeed();
     }

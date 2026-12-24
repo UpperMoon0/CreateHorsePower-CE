@@ -12,8 +12,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.steampn.createhorsepower.content.attachment.AttachmentProfileReloadListener;
 import net.steampn.createhorsepower.content.attachment.AttachmentSelection;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraft.world.InteractionResult;
 import net.steampn.createhorsepower.content.stats.WorkerProfileReloadListener;
 import net.minecraftforge.event.RegisterGameTestsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -111,25 +109,6 @@ public class CreateHorsePower {
         LOGGER.info("Create Horse Power CE ready (Forge 1.20.1): configured_workers={} configured_paths={} tfc_optional_compat=true debugLogging={}",
                 workerEntries, pathEntries, Config.DEBUG_LOGGING.get());
     }
-
-    @SubscribeEvent
-    public void onEquipmentInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getTarget() instanceof Mob mob
-                && AttachmentSelection.select(event.getEntity(), mob, event.getItemStack())) {
-            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide()));
-            event.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent
-    public void onEquipmentInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (event.getTarget() instanceof Mob mob
-                && AttachmentSelection.select(event.getEntity(), mob, event.getItemStack())) {
-            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide()));
-            event.setCanceled(true);
-        }
-    }
-
 
     @SubscribeEvent
     public void onServerStopped(ServerStoppedEvent event) {

@@ -132,6 +132,47 @@ final class AttachmentSelectionScenario {
         cow.discard();other.discard();foreign.discard();
         h.succeed();
     }
+    // The loader adapters invoke its actual hooks and record the registered
+    // protection listeners. All attempts run synchronously in this test tick.
+    static void protectedSelection(GameTestHelper h, Player player,
+            java.util.function.IntConsumer phase,
+            java.util.function.BiFunction<Player,Cow,net.minecraft.world.InteractionResult> specific) {
+        BlockPos center = new BlockPos(12,3,12), pos = h.absolutePos(center);
+        h.setBlock(center, Blocks.AIR);
+        h.setBlock(center, BlockRegister.HORSE_CRANK.get());
+        var crank=HorsePowerGameScenarios.requireCrank(h,center);
+        var cow=h.spawn(EntityType.COW,center.east(3));
+        var equipment=new ItemStack(BlockRegister.HARNESS.get(),2);
+        player.getAbilities().instabuild=false;
+        player.setItemInHand(InteractionHand.MAIN_HAND,equipment);
+        var profile=net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.resolve(equipment).orElseThrow();
+        for (int mode=0;mode<2;mode++) {
+            phase.accept(mode);
+            var normal=player.interactOn(cow,InteractionHand.MAIN_HAND);
+            var at=specific.apply(player,cow);
+            h.assertTrue(normal==net.minecraft.world.InteractionResult.FAIL && at==net.minecraft.world.InteractionResult.FAIL,
+                    "Native denied interaction must retain the final protection result, phase "+mode);
+            h.assertTrue(!net.steampn.createhorsepower.content.attachment.AttachmentSelection.hasSelection(player,equipment,profile),
+                    "Denied native livestock interaction left selection");
+            attach(h,pos,player,equipment);
+            h.assertTrue(crank.occupied()==0 && equipment.getCount()==2 && !cow.isLeashed()
+                    && !WorkerAttachmentControl.hasMarker(cow),"Denied selection attached or consumed equipment");
+        }
+        phase.accept(2);
+        for (int pipeline=0;pipeline<2;pipeline++) {
+            var result=pipeline==0?player.interactOn(cow,InteractionHand.MAIN_HAND):specific.apply(player,cow);
+            h.assertTrue(result!=null && result.consumesAction()
+                    && net.steampn.createhorsepower.content.attachment.AttachmentSelection.hasSelection(player,equipment,profile),
+                    "Uncancelled native interaction must select exactly once");
+            int count=equipment.getCount();
+            attach(h,pos,player,equipment);
+            h.assertTrue(crank.engine().isAssignedWorker(cow.getUUID()) && equipment.getCount()==count-1,
+                    "Allowed native selection must attach exactly that cow once");
+            crank.detachWorker(true);
+        }
+        cow.discard();
+    }
+
     private static void assertCrossbar(GameTestHelper h, net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity gin,
                                        BlockPos pos, Cow worker, boolean expected) {
         int slot=0;

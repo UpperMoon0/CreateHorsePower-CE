@@ -4,6 +4,7 @@ import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -204,13 +205,23 @@ public final class HorseCrankInteractions {
 
     /** Runs the full attach flow for a leashed worker near the player. */
     public static Outcome attachAt(Level level, BlockPos pos, BlockState state, Player player, ItemStack attachmentStack) {
+        // Keep the original public descriptor for integrations supplying a stack
+        // directly; native block interaction supplies the precise hand below.
+        InteractionHand hand = player.getItemInHand(InteractionHand.MAIN_HAND) == attachmentStack
+                ? InteractionHand.MAIN_HAND : player.getItemInHand(InteractionHand.OFF_HAND) == attachmentStack
+                ? InteractionHand.OFF_HAND : null;
+        return attachAt(level, pos, state, player, attachmentStack, hand);
+    }
+
+    public static Outcome attachAt(Level level, BlockPos pos, BlockState state, Player player, ItemStack attachmentStack,
+                                   @org.jetbrains.annotations.Nullable InteractionHand hand) {
         if (level.isClientSide()) {
             return Outcome.SUCCESS;
         }
 
         AttachmentProfile attachment = AttachmentProfileRegistry.resolve(attachmentStack).orElse(null);
         if (attachment == null) return Outcome.PASS;
-        if (!(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity target)) return Outcome.FAIL;
+        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity target) || target.isRemoved()) return Outcome.FAIL;
         var machine = target.engine().machinePolicy();
         if (!machine.supportsAttachmentRadius(attachment.maxWorkingRadius())) {
             AttachmentSelection.message(player, "wrong_machine");
@@ -284,6 +295,7 @@ public final class HorseCrankInteractions {
 
         if (target.engineFor(mob.getUUID()).isAssignedWorker(mob.getUUID())) return Outcome.FAIL;
         if (target.isGin()) slot = target.nearestVacantArm(mob);
+        if (slot == null) return Outcome.FAIL;
         UUID targetCrankUuid = slot.crankInstanceUuid();
         if (WorkerAttachmentControl.hasForeignMarker(mob, pos, targetCrankUuid)) {
             CHPDiagnostics.event("attach_rejected", level, pos, targetCrankUuid, mob,
@@ -294,6 +306,12 @@ public final class HorseCrankInteractions {
             return Outcome.SUCCESS;
         }
 
+        // A synchronous script can replace the machine, move the player or
+        // worker, change the held item/profile, or perform another attachment.
+        // Capture the exact intent while no native leash/equipment mutation has
+        // occurred, then validate the same transaction after the callback.
+        ItemStack attachmentBefore = attachmentStack.copy();
+        var playerPositionBefore = player.position();
         if (!CHPApi.scripts().fireBeforeAttach(player, mob, pos, level, profile)) {
             CHPDiagnostics.event("attach_rejected", level, pos,
                     level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be ? be.engine().crankInstanceUuid() : null,
@@ -301,12 +319,44 @@ public final class HorseCrankInteractions {
             return Outcome.FAIL;
         }
 
-        // Recheck after the script callback; selection grants no ownership or authorization.
-        if (direct && (!AttachmentSelection.canSelect(player, mob, attachment)
-                || !new AABB(pos).inflate(7.0D).intersects(mob.getBoundingBox()) || attachmentStack.isEmpty())) {
-            AttachmentSelection.message(player, "selection_unavailable");
+        if (!(level instanceof ServerLevel server) || !level.hasChunkAt(pos)
+                || level.getBlockEntity(pos) != target || target.isRemoved()
+                || !level.getBlockState(pos).is(state.getBlock()) || !target.getBlockState().is(state.getBlock())
+                || !target.diagnosticArms().contains(slot) || !targetCrankUuid.equals(slot.crankInstanceUuid())
+                || slot.getWorkerUuid() != null
+                || (target.isGin() ? target.occupied() >= machine.rules().slots()
+                        : hasWorker(level, pos, level.getBlockState(pos)))
+                || !player.isAlive() || player.isSpectator() || player.level() != level
+                || !player.position().equals(playerPositionBefore) || !level.mayInteract(player, pos)
+                || attachmentStack.isEmpty() || !ItemStack.matches(attachmentBefore, attachmentStack)
+                || (hand != null && player.getItemInHand(hand) != attachmentStack)
+                || !attachment.equals(AttachmentProfileRegistry.resolve(attachmentStack).orElse(null))
+                || !machine.supportsAttachmentRadius(attachment.maxWorkingRadius())
+                || !attachment.supportsMachine(machine.id())
+                || mob.level() != level || !mob.isAlive() || mob.isRemoved() || server.getEntity(mob.getUUID()) != mob
+                || !new AABB(pos).inflate(7.0D).intersects(mob.getBoundingBox())
+                || !attachment.supportsWorker(mob)
+                || !net.steampn.createhorsepower.compat.IcyBetterHorses.mayAttach(mob, player.getUUID())
+                || target.engineFor(mob.getUUID()).isAssignedWorker(mob.getUUID())
+                || WorkerAttachmentControl.hasForeignMarker(mob, pos, targetCrankUuid)) {
+            CHPDiagnostics.event("attach_rejected", level, pos, targetCrankUuid, mob,
+                    "reason=attachment_intent_changed_during_script");
             return Outcome.FAIL;
         }
+
+        // Verify the selected identity, not merely whether the former mob is
+        // still selectable. A script may change/cancel that explicit selection.
+        if (direct) {
+            if (AttachmentSelection.selectedWorker(server, pos, player, attachmentStack, attachment) != mob)
+                return Outcome.FAIL;
+        } else {
+            if (AttachmentSelection.hasSelection(player, attachmentStack, attachment)) return Outcome.FAIL;
+            var currentWorkers = level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(7.0D),
+                    candidate -> candidate.isLeashed() && candidate.getLeashHolder() == player);
+            if (currentWorkers.size() != 1 || currentWorkers.get(0) != mob) return Outcome.FAIL;
+        }
+        profile = WorkerResolver.resolve(mob, machine.id().toString());
+        if (!profile.isValid()) return Outcome.FAIL;
         boolean attachmentItemConsumed = attachment.consumeOnAttach() && !player.getAbilities().instabuild;
 
         if (attachment.mode() == AttachmentMode.VANILLA_LEASH) {
@@ -327,22 +377,19 @@ public final class HorseCrankInteractions {
                         "reason=vanilla_leash_backend_not_established");
                 return Outcome.FAIL;
             }
-            // Preserve vanilla's successful knot-bind vibration/game-event semantics.
-            level.gameEvent(player, GameEvent.BLOCK_ATTACH, pos);
+
         } else {
             // A direct selection needs no lead. The optional existing player-held lead
             // is returned only when it actually exists; never synthesize a lead.
             if (mob.getLeashHolder() == player) mob.dropLeash(true, true);
         }
-        if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be) {
-            slot.attachWorker(mob, profile, attachment, attachmentStack, attachmentItemConsumed);
-        } else {
-            level.setBlock(pos, state.setValue(CrankProperties.HAS_WORKER, true), 3);
-        }
         if (direct) AttachmentSelection.finish(player, attachmentStack, attachment);
-        if (attachmentItemConsumed) {
-            attachmentStack.shrink(1);
-        }
+        if (!slot.attachWorkerFromHeldStack(mob, profile, attachment, attachmentStack, attachmentItemConsumed))
+            return Outcome.FAIL;
+        // Emit the native knot-bind event only after the paid worker survived
+        // the synchronous attachment callbacks, not during its precommit window.
+        if (attachment.mode() == AttachmentMode.VANILLA_LEASH)
+            level.gameEvent(player, GameEvent.BLOCK_ATTACH, pos);
         player.displayClientMessage(Component.translatable("tooltip.createhorsepower.horse_crank.attached"), true);
 
         return Outcome.SUCCESS;

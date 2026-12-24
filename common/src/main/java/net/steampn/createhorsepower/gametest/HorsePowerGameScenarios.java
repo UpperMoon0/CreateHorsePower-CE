@@ -203,6 +203,8 @@ final class HorsePowerGameScenarios {
         AbstractHorseCrankBlockEntity blockEntity = requireCrank(helper, crankPos);
         HorseCrankEngine engine = blockEntity.engine();
         Horse horse = helper.spawn(EntityType.HORSE, crankPos.east(2));
+        horse.setLeashedTo(net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getOrCreateKnot(
+                helper.getLevel(), blockEntity.getBlockPos()), false);
 
         WorkerStats stats = new WorkerStats(
                 16.0f, 32.0f, 2.5f,

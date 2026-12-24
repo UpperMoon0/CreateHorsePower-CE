@@ -6,6 +6,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.steampn.createhorsepower.registry.BlockRegister;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
@@ -85,16 +86,26 @@ public final class GinStructure {
         return true;
     }
 
-    /** Fresh placement respects every physical cell's vanilla protection. The loader
-     * then sees all nine snapshots in its native multi-place protection event. */
+    /** Fresh placement respects every physical cell's vanilla protection and
+     * exact future collision shape. The loader then sees all nine snapshots in
+     * its native multi-place protection event. Legacy reconciliation is separate. */
     public static boolean canPlace(Level level, BlockPos hub, @Nullable net.minecraft.world.entity.player.Player player) {
         if (!canPlace(level, hub)) return false;
-        if (player != null) {
-            if (!level.mayInteract(player, hub)) return false;
-            for (BlockPos part : parts(hub))
-                if (!level.mayInteract(player, part)) return false;
+        if (player != null && !level.mayInteract(player, hub)) return false;
+        // Same CollisionContext and Level.isUnobstructed as BlockItem.canPlace
+        // on both loaders; no entity is excluded from the native collision test.
+        CollisionContext context = player == null ? CollisionContext.empty() : CollisionContext.of(player);
+        for (BlockPos part : parts(hub)) {
+            if (player != null && !level.mayInteract(player, part)) return false;
+            if (!level.isUnobstructed(partState(hub, part), part, context)) return false;
         }
         return true;
+    }
+
+    private static BlockState partState(BlockPos hub, BlockPos part) {
+        return BlockRegister.GIN_STRUCTURE.get().defaultBlockState()
+                .setValue(GinStructuralBlock.DX, part.getX() - hub.getX() + 1)
+                .setValue(GinStructuralBlock.DZ, part.getZ() - hub.getZ() + 1);
     }
 
     /** Reconcile old single-block saves only after a read-only all-cell preflight. */
@@ -117,9 +128,7 @@ public final class GinStructure {
         try {
             for (BlockPos part : missing) {
                 if (!level.getBlockState(part).isAir() || !level.setBlock(part,
-                        BlockRegister.GIN_STRUCTURE.get().defaultBlockState()
-                                .setValue(GinStructuralBlock.DX, part.getX() - hub.getX() + 1)
-                                .setValue(GinStructuralBlock.DZ, part.getZ() - hub.getZ() + 1), UPDATE)) {
+                        partState(hub, part), UPDATE)) {
                     cleanup(level, hub, created);
                     return OBSTRUCTED;
                 }

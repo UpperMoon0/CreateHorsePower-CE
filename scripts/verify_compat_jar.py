@@ -150,7 +150,7 @@ def verify(path: Path, platform: str) -> dict:
         crank_config = json.loads(jar.read(CRANK_CONFIG))
         required_crank_mixins = {
             "LeashFenceKnotMixin", "GinClipContextAccessor", "GinLevelGeometryMixin",
-            "GinUsePacketMixin", "GinBreakPacketMixin",
+            "GinUsePacketMixin", "GinBreakPacketMixin", "EquipmentInteractionMixin",
         }
         assert crank_config["required"] and set(crank_config["mixins"]) == required_crank_mixins, (
             f"{path}: required crank leash and Gin geometry/interaction hooks differ"

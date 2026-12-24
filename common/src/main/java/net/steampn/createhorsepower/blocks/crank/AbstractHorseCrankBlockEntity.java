@@ -299,7 +299,9 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         if (rules.feed() == 0 || !net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(rules.food())) return false;
         for (var arm : arms) {
             if (!arm.canFeed()) continue;
-            if (!player.level().isClientSide() && arm.feed() && !player.getAbilities().instabuild) stack.shrink(1);
+            if (player.level().isClientSide()) return true;
+            if (!arm.feed()) continue;
+            if (!player.getAbilities().instabuild) stack.shrink(1);
             return true;
         }
         return false;
@@ -500,6 +502,9 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
             } finally {
                 updatingArms = false;
             }
+            // A synchronous script in a worker transition may have removed or
+            // replaced this controller. Never flush the old BE into its replacement.
+            if (isRemoved() || !level.hasChunkAt(worldPosition) || level.getBlockEntity(worldPosition) != this) return;
             if (kineticDirty) { kineticDirty = false; refreshKinetic(); }
             if (syncDirty) { syncDirty = false; syncToClient(); }
             int signal = HorseCrankInteractions.comparatorOutput(level, worldPosition);
