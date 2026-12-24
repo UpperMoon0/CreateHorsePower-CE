@@ -44,7 +44,7 @@ public class HorseCrankBaseScene {
     private static final double WALK_SPEED = 2.0;
     private static final ItemStack LEAD = new ItemStack(Items.LEAD);
     static final String CRANK_HARNESS_TEXT = "Work Harness: right-click an animal, then the crank. No extra lead needed.";
-    static final String GIN_HARNESS_TEXT = "Work Harness: right-click the animal, then the hub. Normal output on both machines.";
+    static final String GIN_HARNESS_TEXT = "Work Harness: select animal, then hub. Click the animal again to cancel.";
     static final String GIN_YOKE_TEXT = "Draft Yoke: select animal, then Gin. Worker RPM and stress multiply by 1.15.";
 
     private static Selection floor(SceneBuildingUtil util, BlockPos hub, int edge) {
@@ -398,6 +398,13 @@ public class HorseCrankBaseScene {
         phase = AnimalPonderMotion.walk(scene,worker,hub,CRANK_RADIUS,phase,0,25);
         evidence(scene,"horse_crank_stopped");
         AnimalPonderMotion.walk(scene,worker,hub,CRANK_RADIUS,phase,0,60);
+        scene.overlay().showControls(hubTop,Pointing.RIGHT,40).rightClick();
+        sidebar(scene,65,"Empty-hand right-click releases the worker and returns its attachment.");
+        preview(scene,hub,0,null,AttachmentMode.HARNESS);
+        occupied(scene,hub,false,false);
+        scene.idle(12);
+        evidence(scene,"horse_crank_harness_released");
+        scene.idle(53);
         scene.markAsFinished();
     }
 }

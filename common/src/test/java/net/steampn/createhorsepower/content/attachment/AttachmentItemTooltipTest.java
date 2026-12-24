@@ -24,11 +24,9 @@ class AttachmentItemTooltipTest {
         var yoke = new ArrayList<Component>();
         AttachmentItemTooltip.append(AttachmentItemTooltip.Kind.HARNESS, harness);
         AttachmentItemTooltip.append(AttachmentItemTooltip.Kind.YOKE, yoke);
-        var common = List.of(PREFIX + "lead_worker", PREFIX + "click_hub", PREFIX + "work_tether",
-                PREFIX + "detach", PREFIX + "datapack");
         for (var tooltip : List.of(harness, yoke)) {
-            assertEquals(6, tooltip.size());
-            assertEquals(common, tooltip.subList(1, 6).stream().map(AttachmentItemTooltipTest::key).toList());
+            assertEquals(2, tooltip.size());
+            assertEquals(PREFIX + "use", key(tooltip.get(1)));
             assertEquals(ChatFormatting.AQUA.getColor(), tooltip.get(0).getStyle().getColor().getValue());
         }
         assertEquals(PREFIX + "harness.default", key(harness.get(0)));
@@ -41,9 +39,9 @@ class AttachmentItemTooltipTest {
         assertProfile(harness, "harness", Set.of("createhorsepower:horse_crank", "createhorsepower:horse_gin"), 1f);
         assertProfile(yoke, "yoke", Set.of("createhorsepower:horse_gin"), 1.15f);
         var locale = load("/assets/createhorsepower/lang/en_us.json");
-        assertTrue(locale.get(PREFIX + "harness.default").getAsString().contains("Normal output"));
-        assertTrue(locale.get(PREFIX + "yoke.default").getAsString().contains("+15% worker RPM and SU"));
-        assertTrue(locale.get(PREFIX + "datapack").getAsString().contains("defaults"));
+        assertEquals("Default: lead-free Crank / Gin tether", locale.get(PREFIX + "harness.default").getAsString());
+        assertEquals("Default: Gin only, 1.15x RPM & SU", locale.get(PREFIX + "yoke.default").getAsString());
+        assertEquals("Right-click animal, then hub.", locale.get(PREFIX + "use").getAsString());
     }
 
     @Test void helperKeysAreAvailableInBothEnglishLocales() throws Exception {
@@ -58,6 +56,8 @@ class AttachmentItemTooltipTest {
                 assertTrue(upsideDown.has(key));
                 assertFalse(normal.get(key).getAsString().isBlank());
                 assertFalse(upsideDown.get(key).getAsString().isBlank());
+                assertTrue(normal.get(key).getAsString().length() <= 40, "Equipment tooltip must fit one short line");
+                assertTrue(upsideDown.get(key).getAsString().length() <= 40, "Equipment tooltip must fit one short line");
             }
         }
     }

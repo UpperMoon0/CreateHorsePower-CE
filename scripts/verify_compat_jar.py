@@ -105,11 +105,12 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
     for locale in ("en_us", "en_ud"):
         translations = json.loads(jar.read(f"{assets}lang/{locale}.json"))
         assert all(f"tooltip.createhorsepower.attachment.{key}" in translations
-                   for key in ("harness.default", "yoke.default", "lead_worker", "click_hub",
-                               "work_tether", "detach", "datapack", "selected_worker", "selection_cancelled",
+                   for key in ("harness.default", "yoke.default", "use", "selected_worker", "selection_cancelled",
                                "selection_invalid", "selection_unavailable", "selection_too_far", "select_first", "wrong_machine"))
         assert translations["createhorsepower.ponder.horse_crank.text_5"].startswith("Work Harness: right-click")
-        assert translations["createhorsepower.ponder.horse_gin.text_7"].startswith("Work Harness: right-click")
+        for key in ("harness.default", "yoke.default", "use"):
+            assert len(translations[f"tooltip.createhorsepower.attachment.{key}"]) <= 40, f"Verbose equipment tooltip: {key}"
+        assert translations["createhorsepower.ponder.horse_gin.text_7"].startswith("Work Harness: select")
         assert translations["createhorsepower.ponder.horse_gin.text_8"].startswith("Draft Yoke: select") and "%" not in translations["createhorsepower.ponder.horse_gin.text_8"]
     assert "net/steampn/createhorsepower/client/attachment/GinLeadAnchor.class" in names
     assert "net/steampn/createhorsepower/blocks/crank/GinAttachmentAppearance.class" in names

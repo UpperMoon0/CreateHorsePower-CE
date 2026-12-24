@@ -54,7 +54,7 @@ def main() -> None:
             raise RuntimeError(f"Missing real playback and rendered gait evidence: {component}")
     for stage in (
         "horse_crank", "horse_crank_horse", "horse_crank_cow", "horse_crank_stopped",
-        "horse_crank_harness_selection", "horse_gin_harness_selection", "horse_gin_yoke_selection",
+        "horse_crank_harness_selection", "horse_crank_harness_released", "horse_gin_harness_selection", "horse_gin_yoke_selection",
         "horse_gin", "horse_gin_foundation", "horse_gin_full_team", "horse_gin_stopped",
         "horse_gin_resumed", "horse_gin_redstone_stopped", "horse_gin_redstone_resumed", "horse_gin_released",
     ):
@@ -66,8 +66,12 @@ def main() -> None:
     if "CHP_PONDER_CRANK_ATTACHMENT_PASS" not in latest:
         raise RuntimeError("Missing actual native Crank lead and custom harness evidence")
     if args.crank_only:
-        if "CHP_PONDER_CRANK_ONLY_PASS" not in latest:
-            raise RuntimeError("Crank targeted Ponder did not finish")
+        if "CHP_PONDER_CRANK_ONLY_PASS" not in latest or "CHP_PONDER_EQUIPMENT_ROUTES_PASS" not in latest:
+            raise RuntimeError("Crank targeted Ponder or actual equipment item entry did not finish")
+        for stage in ("item_harness_ponder", "item_yoke_ponder"):
+            screenshot = work / "chp-ponder-evidence" / f"{stage}.png"
+            if not screenshot.is_file() or screenshot.stat().st_size <= 100:
+                raise RuntimeError(f"Missing in-game item Ponder entry screenshot: {stage}")
     else:
         if "CHP_PONDER_ATTACHMENT_PASS" not in latest:
             raise RuntimeError("Missing actual vanilla arm-rope and distinct attachment rendering evidence")

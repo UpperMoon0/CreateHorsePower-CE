@@ -31,7 +31,9 @@ public final class PonderPlaybackProbe {
     private static int sceneIndex, elapsed, renderedFrames;
     private static int isolatedInputs;
     private static String lastIsolatedInput;
-    private static PonderUI screen;
+    private static PonderUI screen, yokeEntryScreen;
+    private static int yokeEntryFrames;
+    private static boolean equipmentRoutesChecked, yokeEntryRendered;
     private static final Map<UUID, GaitSample> samples = new HashMap<>();
     private static final Map<String,Integer> walkingSamples = new HashMap<>();
     private static final Map<String,Integer> directionSamples = new HashMap<>();
@@ -99,11 +101,29 @@ public final class PonderPlaybackProbe {
     }
 
     public static void rendered(Screen rendered) {
+        if (ENABLED && AUTOMATED && CRANK_ONLY && yokeEntryScreen!=null && rendered==yokeEntryScreen) {
+            if (++yokeEntryFrames>=3) {
+                readyStages.add("item_yoke_ponder");
+                capture(Minecraft.getInstance(),"item_yoke_ponder");
+            }
+            return;
+        }
         if (!ENABLED || screen == null || rendered != screen) return;
         renderedFrames++;
         if (!AUTOMATED) return;
         var client = Minecraft.getInstance();
         var scene = screen.getActiveScene();
+        if (CRANK_ONLY && sceneIndex==0) {
+            readyStages.add("item_harness_ponder");
+            capture(client,"item_harness_ponder");
+        }
+        if (sceneIndex==0 && readyStages.contains("horse_crank_harness_released")) {
+            var machine=scene.getWorld().getBlockEntity(HorseCrankBaseScene.CRANK_HUB);
+            if (!(machine instanceof AbstractHorseCrankBlockEntity crank)
+                    || (PonderSweepPreview.get(crank)!=null && PonderSweepPreview.get(crank).worker(0)!=null))
+                throw new IllegalStateException("Crank release must remove the visible harness");
+            capture(client,"horse_crank_harness_released");
+        }
         capture(client,"horse_crank_harness_selection");
         capture(client,"horse_gin_harness_selection");
         capture(client,"horse_gin_yoke_selection");
@@ -270,12 +290,38 @@ public final class PonderPlaybackProbe {
         }
         if (screen!=null && client.screen!=screen) throw interrupted(client.screen);
         if (client.level == null || client.player == null) return;
+        if (AUTOMATED && CRANK_ONLY && !yokeEntryRendered) {
+            if (!equipmentRoutesChecked) {
+                if (client.screen != null) return;
+                var routes=PonderIndex.getSceneAccess();
+                var harness=routes.compile(BlockRegister.HARNESS.getId()).stream().map(PonderScene::getId).toList();
+                var yoke=routes.compile(BlockRegister.YOKE.getId()).stream().map(PonderScene::getId).toList();
+                if (harness.size()!=2 || !new HashSet<>(harness).equals(Set.of(BlockRegister.HORSE_CRANK.getId(), BlockRegister.HORSE_GIN.getId()))
+                        || !yoke.equals(java.util.List.of(BlockRegister.HORSE_GIN.getId())))
+                    throw new IllegalStateException("Equipment Ponder routes missing: harness="+harness+", yoke="+yoke);
+                requireCaption("horse_gin.text_7", HorseCrankBaseScene.GIN_HARNESS_TEXT);
+                yokeEntryScreen=PonderUI.of(new net.minecraft.world.item.ItemStack(BlockRegister.YOKE.get()));
+                client.setScreen(yokeEntryScreen);
+                equipmentRoutesChecked=true;
+                return;
+            }
+            if (client.screen!=yokeEntryScreen) throw new IllegalStateException("Yoke item entry was interrupted");
+            if (!BlockRegister.HORSE_GIN.getId().equals(yokeEntryScreen.getActiveScene().getId()))
+                throw new IllegalStateException("Yoke opened the wrong Ponder");
+            if (yokeEntryFrames>=3) {
+                LogUtils.getLogger().info("CHP_PONDER_EQUIPMENT_ROUTES_PASS harness=crank,gin yoke=gin");
+                client.setScreen(null);
+                yokeEntryScreen=null;
+                yokeEntryRendered=true;
+            }
+            return;
+        }
         var component = sceneIndex == 0 ? BlockRegister.HORSE_CRANK.getId() : BlockRegister.HORSE_GIN.getId();
         if (screen == null) {
             if (client.screen != null) return;
             if (!PonderIndex.getSceneAccess().doScenesExistForId(component)) throw new IllegalStateException("Unregistered Ponder component " + component);
             if (PonderIndex.streamPlugins().noneMatch(plugin -> plugin instanceof HorseCrankPonderPlugin)) throw new IllegalStateException("Horse Power Ponder plugin not registered");
-            screen=PonderUI.of(component);
+            screen=CRANK_ONLY && AUTOMATED ? PonderUI.of(new net.minecraft.world.item.ItemStack(BlockRegister.HARNESS.get())) : PonderUI.of(component);
             elapsed=renderedFrames=maxGinWorkers=isolatedInputs=leadArmSamples=crankLeadSamples=crankHarnessSamples=0; renderedEquipment.clear();
             lastIsolatedInput=null;
             ginStopped=ginResumed=ginRelease=ginRedstoneStopped=ginRedstoneResumed=false;
@@ -296,7 +342,7 @@ public final class PonderPlaybackProbe {
                 throw new IllegalStateException("Actual rendered spindle direction must agree with both walking animal types: "+directionSamples);
             LogUtils.getLogger().info("CHP_PONDER_DIRECTION_PASS {} samples={}",component,directionSamples);
             if (sceneIndex==0) {
-                if (!stoppedTypes.contains("cow") || crankLeadSamples<6 || crankHarnessSamples<6)
+                if (!stoppedTypes.contains("cow") || crankLeadSamples<6 || crankHarnessSamples<6 || !screenshots.contains("horse_crank_harness_released"))
                     throw new IllegalStateException("Crank stopped gait or attachment missing: lead="+crankLeadSamples+", harness="+crankHarnessSamples);
                 LogUtils.getLogger().info("CHP_PONDER_CRANK_ATTACHMENT_PASS leadSamples={} harnessSamples={}",crankLeadSamples,crankHarnessSamples);
             }
