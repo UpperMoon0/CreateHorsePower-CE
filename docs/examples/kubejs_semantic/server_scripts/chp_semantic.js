@@ -6,6 +6,7 @@ let chpOverflowTeam = null
 let chpCrossStop = null
 let chpCrossExcluded = null
 let chpDetach = null
+let chpStale = null
 function chpProbeWorker(event) {
   return event.getWorker().getTags().contains("chp_semantic_probe")
 }
@@ -15,6 +16,15 @@ HorsePowerEvents.beforeAttach(event => {
   const level = event.getLevel()
   const pos = event.getCrankPos()
   const Blocks = Java.loadClass("net.minecraft.world.level.block.Blocks")
+  const staleTag = tags.contains("chp_stale_remove") ? "chp_stale_remove"
+      : tags.contains("chp_stale_replace") ? "chp_stale_replace"
+      : tags.contains("chp_stale_stack") ? "chp_stale_stack"
+      : tags.contains("chp_stale_move") ? "chp_stale_move"
+      : tags.contains("chp_stale_selection") ? "chp_stale_selection" : null
+  if (staleTag != null) {
+    chpStale = { tag: staleTag, player: event.getEntity(), pos: pos }
+    return
+  }
   if (tags.contains("chp_overflow_team")) {
     chpOverflowTeam = {worker: worker, pos: pos}
     return
@@ -194,6 +204,39 @@ HorsePowerEvents.workStopped(event => {
   }
 })
 HorsePowerEvents.workerDetached(event => {
+  if (event.getWorker() != null && event.getWorker().getTags().contains("chp_stale_notified")) {
+    event.getWorker().addTag("chp_stale_duplicate")
+    return
+  }
+  if (chpStale != null && event.getWorker() != null && event.getWorker().getTags().contains(chpStale.tag)
+      && event.getCrankPos().equals(chpStale.pos)) {
+    const pending = chpStale
+    chpStale = null
+    const worker = event.getWorker()
+    const player = pending.player
+    const pos = pending.pos
+    const level = event.getLevel()
+    const tags = worker.getTags()
+    worker.addTag("chp_stale_notified")
+    if (tags.contains("chp_stale_remove")) {
+      level.removeBlock(pos, false)
+    } else if (tags.contains("chp_stale_replace")) {
+      const old = level.getBlockState(pos)
+      level.removeBlock(pos, false)
+      level.setBlockAndUpdate(pos, old.getBlock().defaultBlockState())
+    } else if (tags.contains("chp_stale_stack")) {
+      player.getMainHandItem().setCount(1)
+    } else if (tags.contains("chp_stale_move")) {
+      player.setPosition(0.5, 64, 0.5)
+    } else if (tags.contains("chp_stale_selection")) {
+      const Selection = Java.loadClass("net.steampn.createhorsepower.content.attachment.AttachmentSelection")
+      const Registry = Java.loadClass("net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry")
+      const held = player.getMainHandItem()
+      Selection.finish(player, held, Registry.resolve(held).get())
+    }
+    worker.addTag("chp_stale_mutated")
+    return
+  }
   if (chpCrossExcluded != null && event.getWorker() != null
       && event.getWorker().getTags().contains("chp_cross_excluded")) {
     const worker = event.getWorker()

@@ -102,10 +102,15 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         return angle;
     }
 
-    public GinHitboxes.Geometry ginGeometry() {
-        int radius = Math.round(16 * sweepRadius()), yokes = 0;
+    int physicalYokeMask() {
+        int yokes = 0;
         for (int i = 0; i < 4; i++) if (physicalSweepWorker(i) != null
                 && GinAttachmentAppearance.of(sweepAttachmentMode(i)).rigidYoke()) yokes |= 1 << i;
+        return yokes;
+    }
+
+    public GinHitboxes.Geometry ginGeometry() {
+        int radius = Math.round(16 * sweepRadius()), yokes = physicalYokeMask();
         double angle = sweepAngle(1);
         if (cachedGinGeometry == null || radius != cachedGinRadius || yokes != cachedGinYokes
                 || Double.compare(angle, cachedGinAngle) != 0) {

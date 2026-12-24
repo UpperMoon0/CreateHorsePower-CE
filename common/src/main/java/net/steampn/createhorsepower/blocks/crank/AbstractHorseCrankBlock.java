@@ -122,6 +122,20 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
     }
 
     @Override
+    public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
+        // Create's default grants inventory loot before checking whether
+        // destroyBlock succeeded. Captured raw replacement is deliberately
+        // refused, so decline pickup before the default can duplicate items.
+        if (!context.getLevel().isClientSide() && context.getLevel().captureBlockSnapshots) {
+            if (context.getPlayer()!=null)
+                context.getPlayer().displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        "tooltip.createhorsepower.wrench_snapshot_pickup_unavailable"),true);
+            return InteractionResult.FAIL;
+        }
+        return super.onSneakWrenched(state,context);
+    }
+
+    @Override
     public boolean hasAnalogOutputSignal(BlockState state) {
         return true;
     }

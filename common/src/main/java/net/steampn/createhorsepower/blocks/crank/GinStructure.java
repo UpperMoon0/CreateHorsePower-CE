@@ -45,6 +45,17 @@ public final class GinStructure {
         return state.is(BlockRegister.GIN_STRUCTURE.get());
     }
 
+    /** Loader snapshot capture does not roll back entity loot, worker ownership
+     * or the original live kinetic block entity. A machine is nonreplaceable:
+     * raw item-driven block replacement is not an approved dismantle operation. */
+    public static boolean protectCapturedMutation(Level level, BlockState current, BlockState replacement) {
+        if (level.isClientSide() || !level.captureBlockSnapshots || level.restoringBlockSnapshots) return false;
+        if (isPart(current))
+            return !isPart(replacement) || !current.getValue(GinStructuralBlock.DX).equals(replacement.getValue(GinStructuralBlock.DX))
+                    || !current.getValue(GinStructuralBlock.DZ).equals(replacement.getValue(GinStructuralBlock.DZ));
+        return current.getBlock() instanceof AbstractHorseCrankBlock && current.getBlock() != replacement.getBlock();
+    }
+
     @Nullable
     static BlockPos offsetOwner(BlockPos part, BlockState state) {
         if (!isPart(state)) return null;

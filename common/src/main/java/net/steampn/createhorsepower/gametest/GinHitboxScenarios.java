@@ -92,6 +92,43 @@ final class GinHitboxScenarios {
             });
         });
     }
+    static void rotatedCollisionContract(GameTestHelper h) {
+        var level=h.getLevel();
+        for(int x=-6;x<=6;x++)for(int z=-6;z<=6;z++) {
+            h.setBlock(CENTER.offset(x,-1,z),Blocks.POLISHED_ANDESITE);
+            for(int y=0;y<=4;y++)h.setBlock(CENTER.offset(x,y,z),Blocks.AIR);
+        }
+        h.setBlock(CENTER,BlockRegister.HORSE_GIN.get());
+        BlockPos pos=h.absolutePos(CENTER);
+        var origin=Vec3.atBottomCenterOf(pos);
+        var gin=(AbstractHorseCrankBlockEntity)level.getBlockEntity(pos);
+        gin.setRedstoneMode(net.steampn.createhorsepower.content.crank.RedstoneMode.HIGH_RUNS);
+        var cow=h.spawn(EntityType.COW,CENTER.offset(3,0,3));
+        double offset=4.5/Math.sqrt(2);
+        cow.setPos(origin.x+offset,origin.y,origin.z+offset);
+        cow.setLeashedTo(net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getOrCreateKnot(level,pos),false);
+        var arm=gin.diagnosticArms().get(0);
+        arm.attachWorker(cow,net.steampn.createhorsepower.content.stats.WorkerResolver.resolve(cow,arm.machinePolicy().id().toString()));
+        h.assertTrue(Math.abs(gin.sweepAngle(1)-Math.PI/4)<1e-6,"Actual Gin must be anchored at 45 degrees");
+        var geometry=gin.ginGeometry();
+        var gap=new AABB(1.38,3.28,2.23,1.42,3.32,2.27);
+        var beam=new AABB(2.94,3.28,2.94,3.02,3.32,3.02);
+        h.assertTrue(geometry.intersects(gap,BlockPos.ZERO)
+                && !Shapes.joinIsNotEmpty(geometry.shape(),Shapes.create(gap),BooleanOp.AND),
+                "Witness must occupy an empty corner of the rotated broad-phase cuboid");
+        h.assertTrue(Shapes.joinIsNotEmpty(geometry.shape(),Shapes.create(beam),BooleanOp.AND),
+                "Positive witness must intersect actual rotated voxels");
+        var worldGap=gap.move(pos); var worldBeam=beam.move(pos);
+        h.assertTrue(!level.getBlockCollisions(null,worldGap).iterator().hasNext()
+                && level.noCollision(null,worldGap),
+                "Native collision iterator/noCollision incorrectly blocks the empty corner");
+        h.assertTrue(level.getBlockCollisions(null,worldBeam).iterator().hasNext()
+                && !level.noCollision(null,worldBeam),
+                "Native collision iterator/noCollision missed the rotated solid beam");
+        com.mojang.logging.LogUtils.getLogger().info("CHP_ROTATED_COLLISION gap=clear beam=solid native_noCollision=true");
+        h.succeed();
+    }
+
     static void mixedAttachmentOutline(GameTestHelper h) {
         var world=h.getLevel();
         for(int x=-6;x<=6;x++)for(int z=-6;z<=6;z++) {

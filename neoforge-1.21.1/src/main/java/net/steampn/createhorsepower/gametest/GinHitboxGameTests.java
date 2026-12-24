@@ -10,6 +10,63 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class GinHitboxGameTests {
     private GinHitboxGameTests(){}
     @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginCapturedReplacementProtection(GameTestHelper helper) {
+        var scenario=new GinCaptureScenario(helper, helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL));
+        var guard=new CaptureGuard(scenario);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(guard);
+        try {scenario.run();}
+        finally {net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(guard);}
+    }
+
+    public static final class CaptureGuard {
+        final GinCaptureScenario scenario;
+        CaptureGuard(GinCaptureScenario scenario) {this.scenario=scenario;}
+        @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST, receiveCanceled=true)
+        public void onBonemeal(net.neoforged.neoforge.event.entity.player.BonemealEvent event) {
+            if(event.getPlayer()!=scenario.player || !event.getPos().equals(scenario.trigger))return;
+            com.mojang.logging.LogUtils.getLogger().info("CHP_CAPTURE_TEST_BONEMEAL prior_cancel={}",event.isCanceled());
+            scenario.capturedWrites();
+            event.getStack().shrink(1); event.setSuccessful(true);
+        }
+        @net.neoforged.bus.api.SubscribeEvent
+        public void onMultiPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent event) {
+            if(event.getEntity()!=scenario.player)return;
+            var positions=new java.util.HashSet<net.minecraft.core.BlockPos>();
+            for(var snapshot:event.getReplacedBlockSnapshots()) positions.add(snapshot.getPos());
+            com.mojang.logging.LogUtils.getLogger().info("CHP_CAPTURE_TEST_MULTIPLACE phase={} positions={}",scenario.phase,positions);
+            scenario.placement(positions);
+            if(scenario.phase==0)event.setCanceled(true);
+        }
+    }
+
+    @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginJadeProxy(GameTestHelper helper) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("jade")) {
+            helper.assertTrue(!Boolean.parseBoolean(System.getenv("CHP_REQUIRE_JADE_TEST")),"Required Jade runtime missing");
+            com.mojang.logging.LogUtils.getLogger().info("CHP_JADE_ABSENT_DISCOVERY_PASS");
+            helper.succeed();
+            return;
+        }
+        helper.assertTrue(!Boolean.parseBoolean(System.getenv("CHP_REQUIRE_NO_JADE_TEST")),"No-Jade fixture unexpectedly loaded Jade");
+        net.steampn.createhorsepower.compat.jade.GinJadeGameTestBridge.run(helper);
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginExternalProxyRemovalWithAbsentOwner(GameTestHelper helper) {
+        net.steampn.createhorsepower.blocks.crank.GinComparatorEdgeScenario.externalProxyRemoval(helper);
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginFirstWorkerClearance(GameTestHelper helper) {
+        net.steampn.createhorsepower.blocks.crank.GinRadiusReloadScenario.firstWorkerClearance(helper);
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginLowerRigidSweepClearance(GameTestHelper helper) {
+        net.steampn.createhorsepower.blocks.crank.GinRadiusReloadScenario.lowerSweepClearance(helper);
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
+    public static void ginRotatedCollisionContract(GameTestHelper helper) {
+        GinHitboxScenarios.rotatedCollisionContract(helper);
+    }
+    @GameTest(template="kinetic_network",timeoutTicks=100)
     public static void ginRigidPartCollisionAndRaycast(GameTestHelper helper){
         GinHitboxScenarios.geometry(helper);
     }

@@ -11,6 +11,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.ArrayVoxelShape;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
+import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -30,6 +31,7 @@ public final class GinHitboxes {
     public static final double MAX_EXTENT = 7;
     private static final double EPS = 1e-7;
     private static final int RESOLUTION = 16;
+    private static final int TIP_MOUNT_Y = 50, YOKE_MOUNT_Y = 47;
     private static final Vec3 CENTER = new Vec3(.5, 0, .5);
     private static final Map<String, List<ModelBox>> MODELS = loadModels();
     public static final VoxelShape BASE = baseShape();
@@ -268,10 +270,19 @@ public final class GinHitboxes {
          * entire rotating sweep grid for a single standing/walking entity. */
         public List<VoxelShape> collisions(AABB world,BlockPos origin){
             AABB local=world.move(-origin.getX(),-origin.getY(),-origin.getZ());
-            if(!bounds.intersects(local))return List.of();
+            // Raster cells extend at most one cell beyond the oriented cuboid.
+            // Broad-phase bounds may reject distant parts, but only the native
+            // voxel intersection establishes that a shape blocks this query.
+            AABB broad=local.inflate(1.0/RESOLUTION);
+            if(!bounds.intersects(broad))return List.of();
+            VoxelShape query=Shapes.create(local);
             List<VoxelShape> result=new ArrayList<>();
-            for(Part part:parts)if(part.bounds.intersects(local))
-                result.add(partShape(part).move(origin.getX(),origin.getY(),origin.getZ()));
+            for(Part part:parts) {
+                if(!part.bounds.intersects(broad))continue;
+                VoxelShape shape=partShape(part);
+                if(Shapes.joinIsNotEmpty(shape,query,BooleanOp.AND))
+                    result.add(shape.move(origin.getX(),origin.getY(),origin.getZ()));
+            }
             return result;
         }
         public VoxelShape shape(){
@@ -290,6 +301,37 @@ public final class GinHitboxes {
             for(int i=0;i<=size;i++)result[i]=(start+i)/(double)RESOLUTION;
             return result;
         }
+    }
+
+    /** Full-turn swept volume of each actual rigid tip/yoke cuboid. Each horizontal
+     * rectangle rotates about the hub; its continuously covered distances
+     * are exactly the interval between the nearest and farthest points. */
+    public record SweptAnnulus(double innerSquared, double outerSquared, double minY, double maxY) {
+        public boolean intersectsCell(int x, int y, int z) {
+            if (y + 1 <= minY || y >= maxY) return false;
+            double nearX = Math.max(0, Math.abs(x) - .5), nearZ = Math.max(0, Math.abs(z) - .5);
+            double farX = Math.abs(x) + .5, farZ = Math.abs(z) + .5;
+            return nearX * nearX + nearZ * nearZ < outerSquared
+                    && farX * farX + farZ * farZ > innerSquared;
+        }
+    }
+
+    public static List<SweptAnnulus> tipAndYokeSweep(float radius, boolean rigidYoke) {
+        int quantized = Math.max(48, Math.min(MAX_RADIUS_PIXELS, Math.round(radius * 16)));
+        List<Part> parts = new ArrayList<>();
+        add(parts, "tip", Pose.identity(), quantized, TIP_MOUNT_Y, 0);
+        if (rigidYoke) add(parts, "yoke", Pose.identity(), quantized, YOKE_MOUNT_Y, 0);
+        List<SweptAnnulus> rings = new ArrayList<>(parts.size());
+        for (Part part : parts) {
+            AABB b = part.bounds;
+            double x0 = b.minX - CENTER.x, x1 = b.maxX - CENTER.x;
+            double z0 = b.minZ - CENTER.z, z1 = b.maxZ - CENTER.z;
+            double nearX = Math.max(0, Math.max(x0, -x1)), nearZ = Math.max(0, Math.max(z0, -z1));
+            double farX = Math.max(Math.abs(x0), Math.abs(x1)), farZ = Math.max(Math.abs(z0), Math.abs(z1));
+            rings.add(new SweptAnnulus(nearX * nearX + nearZ * nearZ, farX * farX + farZ * farZ,
+                    b.minY, b.maxY));
+        }
+        return List.copyOf(rings);
     }
 
     public static Geometry emptyGin(){return EMPTY;}
@@ -316,11 +358,11 @@ public final class GinHitboxes {
             add(parts,"band",sweep,11,50,0);
             add(parts,"band",sweep,30,50,0);
             if(radius>=60)add(parts,"band",sweep,radius-16,50,0);
-            add(parts,"tip",sweep,radius,50,0);
+            add(parts,"tip",sweep,radius,TIP_MOUNT_Y,0);
             Pose brace=sweep.translate(4,28,0).rotateZ(Math.PI/4);
             add(parts,"brace",brace,0,0,0);
             add(parts,"brace",brace,16,0,0);
-            if((yokeMask&(1<<i))!=0)add(parts,"yoke",sweep,radius,47,0);
+            if((yokeMask&(1<<i))!=0)add(parts,"yoke",sweep,radius,YOKE_MOUNT_Y,0);
         }
         return new Geometry(parts,radius,angle,yokeMask);
     }

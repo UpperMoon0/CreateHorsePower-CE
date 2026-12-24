@@ -25,7 +25,10 @@ import java.util.WeakHashMap;
 public final class AttachmentSelection {
     private static final String MESSAGE = "tooltip.createhorsepower.attachment.";
     private static final Map<Player, Selection> SELECTED = new WeakHashMap<>();
-    private record Selection(UUID worker, ResourceKey<Level> dimension, Item item, ResourceLocation profile) {}
+    private record Selection(UUID worker, ResourceKey<Level> dimension, Item item, AttachmentProfile profile,
+                             boolean rejected) {
+        Selection reject() { return rejected ? this : new Selection(worker, dimension, item, profile, true); }
+    }
 
     private AttachmentSelection() {}
 
@@ -42,25 +45,34 @@ public final class AttachmentSelection {
         if (!isEquipment(stack) || player.isSpectator()) return false;
         if (player.level().isClientSide()) return true;
         var profile = AttachmentProfileRegistry.resolve(stack).orElse(null);
-        if (!directMode(profile)) {
-            message(player, "select_use_lead");
-            return true;
-        }
         Selection current = SELECTED.get(player);
-        if (matches(current, stack, profile) && current.dimension().equals(player.level().dimension())
+        // Cancellation belongs to the same physical equipment, even if a
+        // reload changed or removed its selected attachment profile.
+        if (matchesItem(current, stack) && current.dimension().equals(player.level().dimension())
                 && worker.getUUID().equals(current.worker())) {
             SELECTED.remove(player);
             message(player, "selection_cancelled");
             return true;
         }
+        if (!directMode(profile)) {
+            // If reload made this item indirect or unavailable, the old
+            // selected entity might no longer exist. A deliberate equipment
+            // click on any animal cancels that same-item intent; it does not
+            // attach a worker on this entity click.
+            if (matchesItem(current, stack)) {
+                SELECTED.remove(player);
+                message(player, "selection_cancelled");
+            } else message(player, "select_use_lead");
+            return true;
+        }
         if (!canSelect(player, worker, profile) || !validForSomeMachine(worker, profile)) {
             // A rejected explicit click must not leave an older worker selected or
             // silently choose an unrelated player-held lead on the next hub click.
-            SELECTED.put(player, new Selection(null, player.level().dimension(), stack.getItem(), profile.id()));
+            SELECTED.put(player, new Selection(worker.getUUID(), player.level().dimension(), stack.getItem(), profile, true));
             message(player, "selection_invalid");
             return true;
         }
-        SELECTED.put(player, new Selection(worker.getUUID(), player.level().dimension(), stack.getItem(), profile.id()));
+        SELECTED.put(player, new Selection(worker.getUUID(), player.level().dimension(), stack.getItem(), profile, false));
         player.displayClientMessage(Component.translatable(MESSAGE + "selected_worker", worker.getDisplayName()), true);
         return true;
     }
@@ -73,22 +85,51 @@ public final class AttachmentSelection {
         return false;
     }
 
-    private static boolean matches(Selection selection, ItemStack stack, AttachmentProfile profile) {
-        return selection != null && directMode(profile) && selection.item() == stack.getItem()
-                && selection.profile().equals(profile.id());
+    private static boolean matchesItem(Selection selection, ItemStack stack) {
+        return selection != null && !stack.isEmpty() && selection.item() == stack.getItem();
+    }
+
+    private static boolean matchesProfile(Selection selection, AttachmentProfile profile) {
+        return directMode(profile) && selection.profile().equals(profile);
+    }
+
+    /** Missing profile may result from a datapack reload. An outstanding
+     * same-item selection must be rejected, not reinterpret the click. */
+    public static boolean rejectUnavailableProfile(Player player, ItemStack stack) {
+        Selection selection = SELECTED.get(player);
+        if (!matchesItem(selection, stack)) return false;
+        SELECTED.put(player, selection.reject());
+        message(player, "selection_unavailable");
+        return true;
     }
 
     /** Whether the current equipment has an explicit selection; invalid selections never fall back to another mob. */
     public static boolean hasSelection(Player player, ItemStack stack, AttachmentProfile profile) {
-        return matches(SELECTED.get(player), stack, profile);
+        return matchesItem(SELECTED.get(player), stack);
+    }
+
+    /** Identity only: compare an explicit selection across a synchronous hook
+     * without consuming it or trying to resolve its potentially stale body. */
+    public static UUID selectionWorkerUuid(Player player, ItemStack stack, AttachmentProfile profile) {
+        Selection selection = SELECTED.get(player);
+        return matchesItem(selection, stack) ? selection.worker() : null;
+    }
+
+    public static boolean selectionRejected(Player player, ItemStack stack, AttachmentProfile profile) {
+        Selection selection = SELECTED.get(player);
+        return matchesItem(selection, stack) && (selection.rejected() || !matchesProfile(selection, profile));
     }
 
     public static Mob selectedWorker(ServerLevel level, BlockPos hub, Player player, ItemStack stack, AttachmentProfile profile) {
         Selection selected = SELECTED.get(player);
-        if (!matches(selected, stack, profile)) return null;
-        if (selected.worker() == null || !selected.dimension().equals(level.dimension()) || !(level.getEntity(selected.worker()) instanceof Mob worker)
+        if (!matchesItem(selected, stack)) return null;
+        if (selected.rejected() || !matchesProfile(selected, profile) || !selected.dimension().equals(level.dimension())
+                || !(level.getEntity(selected.worker()) instanceof Mob worker)
                 || !canSelect(player, worker, profile)) {
-            SELECTED.remove(player);
+            // Keep the explicit failed selection until the player cancels it
+            // or selects a different eligible animal. Clearing it here would
+            // let a repeated hub click silently attach an unrelated led mob.
+            SELECTED.put(player, selected.reject());
             message(player, "selection_unavailable");
             return null;
         }

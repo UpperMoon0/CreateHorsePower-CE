@@ -35,6 +35,16 @@ FORGE_CRANK_REFMAP = {
         "Lnet/minecraft/server/level/ServerPlayerGameMode;useItemOn(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;":
             "Lnet/minecraft/server/level/ServerPlayerGameMode;m_7179_(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;",
     },
+    CRANK_PACKAGE + "GinSnapshotMutationMixin": {
+        "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z":
+            "Lnet/minecraft/world/level/Level;m_6933_(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z",
+        "Lnet/minecraft/world/level/chunk/LevelChunk;setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;":
+            "Lnet/minecraft/world/level/chunk/LevelChunk;m_6978_(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;",
+        "destroyBlock(Lnet/minecraft/core/BlockPos;ZLnet/minecraft/world/entity/Entity;I)Z":
+            "Lnet/minecraft/world/level/Level;m_7740_(Lnet/minecraft/core/BlockPos;ZLnet/minecraft/world/entity/Entity;I)Z",
+        "Lnet/minecraft/world/level/Level;getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;":
+            "Lnet/minecraft/world/level/Level;m_8055_(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;",
+    },
     CRANK_PACKAGE + "GinBreakPacketMixin": {
         "destroyBlock": "Lnet/minecraft/server/level/ServerPlayerGameMode;m_9280_(Lnet/minecraft/core/BlockPos;)Z",
         "handleBlockBreakAction": "Lnet/minecraft/server/level/ServerPlayerGameMode;m_214168_(Lnet/minecraft/core/BlockPos;Lnet/minecraft/network/protocol/game/ServerboundPlayerActionPacket$Action;Lnet/minecraft/core/Direction;II)V",
@@ -157,6 +167,7 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
         assert all(f"tooltip.createhorsepower.attachment.{key}" in translations
                    for key in ("harness.default", "yoke.default", "use", "selected_worker", "selection_cancelled",
                                "selection_invalid", "selection_unavailable", "selection_too_far", "select_first", "wrong_machine"))
+        assert "tooltip.createhorsepower.wrench_snapshot_pickup_unavailable" in translations
         assert translations["createhorsepower.ponder.horse_crank.text_5"].startswith("Work Harness: select")
         for key in ("harness.default", "yoke.default", "use"):
             assert len(translations[f"tooltip.createhorsepower.attachment.{key}"]) <= 40, f"Verbose equipment tooltip: {key}"
@@ -193,6 +204,7 @@ def verify(path: Path, platform: str) -> dict:
         required_crank_mixins = {
             "LeashFenceKnotMixin", "GinClipContextAccessor", "GinLevelGeometryMixin",
             "GinUsePacketMixin", "GinBreakPacketMixin", "EquipmentInteractionMixin", "GinChunkPublicationMixin",
+            "GinSnapshotMutationMixin",
         }
         assert crank_config["required"] and set(crank_config["mixins"]) == required_crank_mixins, (
             f"{path}: required crank leash and Gin geometry/interaction hooks differ"

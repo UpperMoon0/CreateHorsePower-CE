@@ -6,6 +6,6 @@
   "compatibilityLevel": "JAVA_17",
   "client": ["GinLeadRenderMixin"],
   "mixins": [
-    "LeashFenceKnotMixin", "GinClipContextAccessor", "GinLevelGeometryMixin", "GinUsePacketMixin", "GinBreakPacketMixin", "EquipmentInteractionMixin", "GinChunkPublicationMixin"
+    "LeashFenceKnotMixin", "GinClipContextAccessor", "GinLevelGeometryMixin", "GinUsePacketMixin", "GinBreakPacketMixin", "EquipmentInteractionMixin", "GinChunkPublicationMixin", "GinSnapshotMutationMixin"
   ]
 }

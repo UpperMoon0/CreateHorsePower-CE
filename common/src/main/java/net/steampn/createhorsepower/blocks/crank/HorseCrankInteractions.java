@@ -47,7 +47,8 @@ public final class HorseCrankInteractions {
     private HorseCrankInteractions() {}
 
     public static boolean hasWorker(Level level, BlockPos pos, BlockState state) {
-        return state.getValue(CrankProperties.HAS_WORKER) || CHPUtils.getKnot(level, pos).isPresent();
+        return state.hasProperty(CrankProperties.HAS_WORKER)
+                && (state.getValue(CrankProperties.HAS_WORKER) || CHPUtils.getKnot(level, pos).isPresent());
     }
 
     /** Player handling honors Icy ownership; system removal/recovery uses the overload below. */
@@ -91,11 +92,21 @@ public final class HorseCrankInteractions {
     /** Detaches the current worker (server side) and cleans up leash/knot state. */
     public static Outcome detachAt(Level level, BlockPos pos, BlockState state) {
         if (!level.isClientSide()) {
-            if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be) {
+            if (!GinStructure.loaded(level, pos) || !level.getBlockState(pos).is(state.getBlock())) return Outcome.FAIL;
+            var original = level.getBlockEntity(pos);
+            UUID generation = original instanceof AbstractHorseCrankBlockEntity machine
+                    ? hubGeneration(machine) : null;
+            if (original instanceof AbstractHorseCrankBlockEntity be) {
                 be.detachWorker(true);
             } else {
                 CHPUtils.cleanUpLeash(level, pos, true);
             }
+            // WorkerDetached is synchronous and may replace/remove the host.
+            // Never clear the replacement's state or query an unloaded chunk.
+            if (!GinStructure.loaded(level, pos) || level.getBlockEntity(pos) != original
+                    || !level.getBlockState(pos).is(state.getBlock())
+                    || (original instanceof AbstractHorseCrankBlockEntity be
+                        && !liveTarget(level, pos, state, be, generation))) return Outcome.SUCCESS;
 
             // Treat the block state as a cache of lifecycle state, not an
             // independent source of ownership. In particular, 1.21.1 can
@@ -115,7 +126,8 @@ public final class HorseCrankInteractions {
      * immediately on the same click.
      */
     public static boolean repairStaleAssignmentBeforeAttach(Level level, BlockPos pos, BlockState state) {
-        if (level.isClientSide() || !hasWorker(level, pos, state)) {
+        if (level.isClientSide() || !GinStructure.loaded(level, pos)
+                || !level.getBlockState(pos).is(state.getBlock()) || !hasWorker(level, pos, state)) {
             return false;
         }
         if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity gin && gin.isGin()) {
@@ -142,7 +154,17 @@ public final class HorseCrankInteractions {
     private static boolean repairStaleGinSweeps(Level level, BlockPos pos, AbstractHorseCrankBlockEntity gin) {
         if (!(level instanceof ServerLevel server)) return false;
         boolean repaired = false;
-        for (var arm : gin.diagnosticArms()) {
+        BlockState originalState = gin.getBlockState();
+        UUID generation = hubGeneration(gin);
+        var arms = gin.diagnosticArms();
+        long[] revisions = new long[arms.size()];
+        for (int i = 0; i < arms.size(); i++) revisions[i] = arms.get(i).lifecycleRevision();
+        for (int i = 0; i < arms.size(); i++) {
+            // A previous stale detach can replace the hub or bind a new worker
+            // to another sweep. Do not clean up anything outside this snapshot.
+            if (!liveTarget(level, pos, originalState, gin, generation)) break;
+            var arm = arms.get(i);
+            if (!arm.sameLiveRevision(revisions[i])) continue;
             UUID assigned = arm.getWorkerUuid();
             if (assigned == null) continue;
             Entity entity = server.getEntity(assigned);
@@ -203,6 +225,35 @@ public final class HorseCrankInteractions {
         }
     }
 
+    /** First occupied engine is dynamic on a Gin. Physical arm zero is
+     * stable across legitimate detach/reattach of any occupied sweep. */
+    private static UUID hubGeneration(AbstractHorseCrankBlockEntity target) {
+        return target.diagnosticArms().get(0).crankInstanceUuid();
+    }
+
+    private static boolean liveTarget(Level level, BlockPos pos, BlockState original,
+                                      AbstractHorseCrankBlockEntity target, UUID generation) {
+        return !target.isRemoved() && GinStructure.loaded(level, pos)
+                && level.getBlockEntity(pos) == target && level.getBlockState(pos).is(original.getBlock())
+                && target.getBlockState().is(original.getBlock())
+                && generation.equals(hubGeneration(target));
+    }
+
+    private static boolean sameActorAndEquipment(Level level, BlockPos pos, Player player,
+            net.minecraft.world.phys.Vec3 position, boolean creative, ItemStack stack, ItemStack original,
+            @org.jetbrains.annotations.Nullable InteractionHand hand, AttachmentProfile attachment) {
+        return player.isAlive() && !player.isSpectator() && player.level() == level
+                && player.position().equals(position) && player.getAbilities().instabuild == creative
+                && level.mayInteract(player, pos) && !stack.isEmpty() && ItemStack.matches(original, stack)
+                && (hand == null || player.getItemInHand(hand) == stack)
+                && attachment.equals(AttachmentProfileRegistry.resolve(stack).orElse(null));
+    }
+
+    private static List<Mob> playerLeashedWorkers(Level level, BlockPos pos, Player player) {
+        return level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(7.0D),
+                mob -> mob.isLeashed() && mob.getLeashHolder() == player);
+    }
+
     /** Runs the full attach flow for a leashed worker near the player. */
     public static Outcome attachAt(Level level, BlockPos pos, BlockState state, Player player, ItemStack attachmentStack) {
         // Keep the original public descriptor for integrations supplying a stack
@@ -220,8 +271,17 @@ public final class HorseCrankInteractions {
         }
 
         AttachmentProfile attachment = AttachmentProfileRegistry.resolve(attachmentStack).orElse(null);
-        if (attachment == null) return Outcome.PASS;
-        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity target) || target.isRemoved()) return Outcome.FAIL;
+        if (attachment == null) return AttachmentSelection.rejectUnavailableProfile(player,attachmentStack)
+                ? Outcome.FAIL : Outcome.PASS;
+        if (!GinStructure.loaded(level, pos) || !(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity target)
+                || target.isRemoved() || !state.hasProperty(CrankProperties.HAS_WORKER)) return Outcome.FAIL;
+        UUID targetGeneration = hubGeneration(target);
+        if (!liveTarget(level, pos, state, target, targetGeneration)) return Outcome.FAIL;
+        ItemStack attachmentBefore = attachmentStack.copy();
+        var playerPositionBefore = player.position();
+        boolean creativeBefore = player.getAbilities().instabuild;
+        if (!sameActorAndEquipment(level, pos, player, playerPositionBefore, creativeBefore,
+                attachmentStack, attachmentBefore, hand, attachment)) return Outcome.FAIL;
         var machine = target.engine().machinePolicy();
         if (!machine.supportsAttachmentRadius(attachment.maxWorkingRadius())) {
             AttachmentSelection.message(player, "wrong_machine");
@@ -239,7 +299,26 @@ public final class HorseCrankInteractions {
         // reserved, while a loaded worker that has been detached/re-leashed is
         // immediately recognized as stale.
         if (hasWorker(level, pos, state)) {
-            repairStaleAssignmentBeforeAttach(level, pos, state);
+            boolean originalDirect = AttachmentSelection.hasSelection(player, attachmentStack, attachment);
+            UUID originalSelection = AttachmentSelection.selectionWorkerUuid(player, attachmentStack, attachment);
+            boolean originalRejected = AttachmentSelection.selectionRejected(player, attachmentStack, attachment);
+            var originalLeashes = originalDirect ? java.util.Set.<Mob>of()
+                    : new java.util.HashSet<>(playerLeashedWorkers(level, pos, player));
+            boolean repaired = repairStaleAssignmentBeforeAttach(level, pos, state);
+            // Stale repair fires WorkerDetached before the ordinary
+            // beforeAttach hook. Revalidate the same target and original
+            // input before reading state properties, selecting or paying.
+            if (!liveTarget(level, pos, state, target, targetGeneration)
+                    || !sameActorAndEquipment(level, pos, player, playerPositionBefore, creativeBefore,
+                            attachmentStack, attachmentBefore, hand, attachment)
+                    || !machine.supportsAttachmentRadius(attachment.maxWorkingRadius())
+                    || !attachment.supportsMachine(machine.id())
+                    || (repaired && (originalDirect != AttachmentSelection.hasSelection(player, attachmentStack, attachment)
+                            || originalRejected != AttachmentSelection.selectionRejected(player, attachmentStack, attachment)
+                            || !java.util.Objects.equals(originalSelection,
+                                    AttachmentSelection.selectionWorkerUuid(player, attachmentStack, attachment))
+                            || (!originalDirect && !originalLeashes.equals(new java.util.HashSet<>(playerLeashedWorkers(level,pos,player)))))))
+                return Outcome.FAIL;
             state = level.getBlockState(pos);
         }
 
@@ -254,7 +333,7 @@ public final class HorseCrankInteractions {
                 ? AttachmentSelection.selectedWorker(server, pos, player, attachmentStack, attachment) : null;
         if (direct && selected == null) return Outcome.SUCCESS;
         List<Mob> mobsNearPlayer = direct ? List.of(selected)
-                : level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(7.0D), mob -> mob.isLeashed() && mob.getLeashHolder() == player);
+                : playerLeashedWorkers(level, pos, player);
 
         if (mobsNearPlayer.isEmpty()) {
             CHPDiagnostics.event("attach_rejected", level, pos,
@@ -310,27 +389,19 @@ public final class HorseCrankInteractions {
         // worker, change the held item/profile, or perform another attachment.
         // Capture the exact intent while no native leash/equipment mutation has
         // occurred, then validate the same transaction after the callback.
-        ItemStack attachmentBefore = attachmentStack.copy();
-        var playerPositionBefore = player.position();
         if (!CHPApi.scripts().fireBeforeAttach(player, mob, pos, level, profile)) {
             CHPDiagnostics.event("attach_rejected", level, pos,
-                    level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be ? be.engine().crankInstanceUuid() : null,
-                    mob, "reason=script_veto");
+                    targetCrankUuid, mob, "reason=script_veto");
             return Outcome.FAIL;
         }
 
-        if (!(level instanceof ServerLevel server) || !level.hasChunkAt(pos)
-                || level.getBlockEntity(pos) != target || target.isRemoved()
-                || !level.getBlockState(pos).is(state.getBlock()) || !target.getBlockState().is(state.getBlock())
+        if (!(level instanceof ServerLevel server) || !liveTarget(level,pos,state,target,targetGeneration)
                 || !target.diagnosticArms().contains(slot) || !targetCrankUuid.equals(slot.crankInstanceUuid())
                 || slot.getWorkerUuid() != null
                 || (target.isGin() ? target.occupied() >= machine.rules().slots()
                         : hasWorker(level, pos, level.getBlockState(pos)))
-                || !player.isAlive() || player.isSpectator() || player.level() != level
-                || !player.position().equals(playerPositionBefore) || !level.mayInteract(player, pos)
-                || attachmentStack.isEmpty() || !ItemStack.matches(attachmentBefore, attachmentStack)
-                || (hand != null && player.getItemInHand(hand) != attachmentStack)
-                || !attachment.equals(AttachmentProfileRegistry.resolve(attachmentStack).orElse(null))
+                || !sameActorAndEquipment(level, pos, player, playerPositionBefore, creativeBefore,
+                        attachmentStack, attachmentBefore, hand, attachment)
                 || !machine.supportsAttachmentRadius(attachment.maxWorkingRadius())
                 || !attachment.supportsMachine(machine.id())
                 || mob.level() != level || !mob.isAlive() || mob.isRemoved() || server.getEntity(mob.getUUID()) != mob

@@ -230,7 +230,10 @@ dependencies {
 
     // Jade
     compileOnly("maven.modrinth:jade:15.10.5+neoforge")
-    localRuntime("maven.modrinth:jade:15.10.5+neoforge")
+    // Optional runtime-negative GameTest retains compile-only API.
+    if (!providers.gradleProperty("chpNoJadeRuntime").getOrElse("false").toBoolean()) {
+        localRuntime("maven.modrinth:jade:15.10.5+neoforge")
+    }
 
     // KubeJS
     compileOnly("dev.latvian.mods:kubejs-neoforge:2101.7.2-build.368")

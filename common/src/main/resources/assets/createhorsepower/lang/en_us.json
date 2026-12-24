@@ -1,4 +1,5 @@
 {
+  "tooltip.createhorsepower.wrench_snapshot_pickup_unavailable": "Mine the machine normally to dismantle it safely.",
   "block.createhorsepower.horse_gin": "Horse Gin",
   "block.createhorsepower.horse_gin_structure": "Horse Gin",
   "tooltip.createhorsepower.gin.status.base_obstructed": "Gin base obstructed",

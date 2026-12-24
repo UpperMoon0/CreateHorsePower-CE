@@ -132,6 +132,155 @@ final class AttachmentSelectionScenario {
         cow.discard();other.discard();foreign.discard();
         h.succeed();
     }
+    /** Repeated hub clicks must never reinterpret a failed explicit equipment
+     * selection as consent to attach a different player-led animal. */
+    static void repeatedRejected(GameTestHelper h, Player player, Player rival) {
+        var center=new BlockPos(12,3,12);
+        var pos=h.absolutePos(center);
+        var second=center.south(5);
+        var secondPos=h.absolutePos(second);
+        for(int x=-6;x<=6;x++) for(int z=-6;z<=6;z++) {
+            h.setBlock(center.offset(x,-1,z),Blocks.POLISHED_ANDESITE);
+            for(int y=0;y<=2;y++) h.setBlock(center.offset(x,y,z),Blocks.AIR);
+        }
+        h.setBlock(center,BlockRegister.HORSE_CRANK.get());
+        h.setBlock(second,BlockRegister.HORSE_CRANK.get());
+        var crank=HorsePowerGameScenarios.requireCrank(h,center);
+        var rivalCrank=HorsePowerGameScenarios.requireCrank(h,second);
+        var harness=new ItemStack(BlockRegister.HARNESS.get(),5);
+        var rivalHarness=new ItemStack(BlockRegister.HARNESS.get());
+        player.getAbilities().instabuild=false;
+        rival.getAbilities().instabuild=false;
+        player.setItemInHand(InteractionHand.MAIN_HAND,harness);
+        rival.setItemInHand(InteractionHand.MAIN_HAND,rivalHarness);
+        var fallback=h.spawn(EntityType.COW,center.east(3));
+        var invalid=h.spawn(EntityType.COW,center.west(3));
+        var unloaded=h.spawn(EntityType.COW,center.north(3));
+        var race=h.spawn(EntityType.COW,center.south(3));
+        var reselection=h.spawn(EntityType.COW,center.offset(2,0,2));
+        var profile=net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.resolve(harness).orElseThrow();
+        try {
+            fallback.setLeashedTo(player,true);
+            invalid.setLeashedTo(rival,true);
+            player.interactOn(invalid,InteractionHand.MAIN_HAND);
+            assertRejectedClicks(h,pos,player,harness,fallback,crank,profile);
+            h.assertTrue(invalid.getLeashHolder()==rival,"Invalid selection changed foreign lead");
+            player.interactOn(invalid,InteractionHand.MAIN_HAND);
+            assertDeliberateFallback(h,pos,player,harness,fallback,crank,profile);
+
+            // A once-valid worker can disappear before either hub click.
+            player.interactOn(unloaded,InteractionHand.MAIN_HAND);
+            unloaded.discard();
+            assertRejectedClicks(h,pos,player,harness,fallback,crank,profile);
+            // An absent animal cannot be reclicked; select a valid different
+            // animal then explicitly cancel to opt into the normal lead path.
+            player.interactOn(reselection,InteractionHand.MAIN_HAND);
+            h.assertTrue(!net.steampn.createhorsepower.content.attachment.AttachmentSelection.selectionRejected(player,harness,profile),
+                    "Explicit new valid selection did not replace rejected tombstone");
+            player.interactOn(reselection,InteractionHand.MAIN_HAND);
+            assertDeliberateFallback(h,pos,player,harness,fallback,crank,profile);
+
+            // Both players selected a real unowned worker. The rival commits
+            // first, so this player's previous selection becomes stale.
+            player.interactOn(race,InteractionHand.MAIN_HAND);
+            rival.interactOn(race,InteractionHand.MAIN_HAND);
+            attach(h,secondPos,rival,rivalHarness);
+            h.assertTrue(rivalCrank.engine().isAssignedWorker(race.getUUID()) && rivalHarness.isEmpty(),
+                    "Race fixture did not attach selected worker to rival");
+            assertRejectedClicks(h,pos,player,harness,fallback,crank,profile);
+            player.interactOn(race,InteractionHand.MAIN_HAND);
+            assertDeliberateFallback(h,pos,player,harness,fallback,crank,profile);
+            h.assertTrue(rivalCrank.engine().isAssignedWorker(race.getUUID())
+                            && WorkerAttachmentControl.hasMarker(race) && harness.getCount()==2,
+                    "Retry/cancel touched rival reservation or duplicated equipment debit");
+            reloadSelection(h,pos,player,harness,fallback,reselection,crank,profile);
+            h.succeed();
+        } finally {
+            net.steampn.createhorsepower.content.attachment.AttachmentSelection.finish(player,harness,profile);
+            h.setBlock(center,Blocks.AIR);h.setBlock(second,Blocks.AIR);
+            fallback.discard();invalid.discard();unloaded.discard();race.discard();reselection.discard();
+        }
+    }
+
+    /** Registry replacement is the actual datapack reload application path.
+     * A changed profile cannot silently turn same-item explicit intent into
+     * a different lead, even when the replacement is now vanilla mode. */
+    private static void reloadSelection(GameTestHelper h,BlockPos pos,Player player,ItemStack harness,
+            Cow fallback,Cow selected,net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity crank,
+            net.steampn.createhorsepower.content.attachment.AttachmentProfile original) {
+        var registry=net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.all();
+        try {
+            player.interactOn(selected,InteractionHand.MAIN_HAND);
+            var changed=new net.steampn.createhorsepower.content.attachment.AttachmentProfile(
+                    net.steampn.createhorsepower.platform.CHPApi.modId("test_selection_reload"),Integer.MAX_VALUE,
+                    java.util.Set.of(net.steampn.createhorsepower.platform.CHPApi.modId("work_harness")),
+                    java.util.Set.of(),AttachmentMode.HARNESS,6,java.util.Set.of(),java.util.Set.of(),java.util.Set.of(),true,true,1.25f);
+            var profiles=new java.util.ArrayList<>(registry);
+            profiles.add(changed);
+            net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.replace(profiles);
+            h.assertTrue(net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.resolve(harness).orElseThrow().equals(changed),
+                    "Reload did not override current held harness profile");
+            assertRejectedClicks(h,pos,player,harness,fallback,crank,changed);
+            // Reclick same old selection to cancel, then explicitly select
+            // under the new profile. Exact selected entity still beats lead.
+            player.interactOn(selected,InteractionHand.MAIN_HAND);
+            player.interactOn(selected,InteractionHand.MAIN_HAND);
+            h.assertTrue(!net.steampn.createhorsepower.content.attachment.AttachmentSelection.selectionRejected(player,harness,changed),
+                    "Explicit selection under reloaded profile remained rejected");
+            int count=harness.getCount();
+            attach(h,pos,player,harness);
+            h.assertTrue(crank.engine().isAssignedWorker(selected.getUUID()) && harness.getCount()==count-1
+                            && fallback.getLeashHolder()==player && !WorkerAttachmentControl.hasMarker(fallback),
+                    "Explicit new profile selected wrong worker or lost debit");
+            crank.detachWorker(true);
+            player.interactOn(selected,InteractionHand.MAIN_HAND);
+            var indirect=new net.steampn.createhorsepower.content.attachment.AttachmentProfile(
+                    net.steampn.createhorsepower.platform.CHPApi.modId("test_selection_indirect"),Integer.MAX_VALUE,
+                    java.util.Set.of(net.steampn.createhorsepower.platform.CHPApi.modId("work_harness")),
+                    java.util.Set.of(),AttachmentMode.VANILLA_LEASH,6,java.util.Set.of(),java.util.Set.of(),java.util.Set.of(),true,true,1);
+            profiles=new java.util.ArrayList<>(registry);
+            profiles.add(indirect);
+            net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.replace(profiles);
+            selected.discard();
+            assertRejectedClicks(h,pos,player,harness,fallback,crank,indirect);
+            int beforeCancel=harness.getCount();
+            player.interactOn(fallback,InteractionHand.MAIN_HAND);
+            h.assertTrue(harness.getCount()==beforeCancel && fallback.getLeashHolder()==player && crank.occupied()==0,
+                    "Explicit cancel on another animal with indirect profile must not itself attach or consume");
+            assertDeliberateFallback(h,pos,player,harness,fallback,crank,indirect);
+        } finally {
+            net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.replace(registry);
+            net.steampn.createhorsepower.content.attachment.AttachmentSelection.finish(player,harness,original);
+        }
+    }
+
+    private static void assertRejectedClicks(GameTestHelper h,BlockPos pos,Player player,ItemStack harness,
+            Cow fallback,net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity crank,
+            net.steampn.createhorsepower.content.attachment.AttachmentProfile profile) {
+        int count=harness.getCount();
+        for(int click=0;click<3;click++) {
+            attach(h,pos,player,harness);
+            h.assertTrue(crank.occupied()==0 && harness.getCount()==count
+                            && fallback.getLeashHolder()==player && !WorkerAttachmentControl.hasMarker(fallback)
+                            && net.steampn.createhorsepower.content.attachment.AttachmentSelection.hasSelection(player,harness,profile)
+                            && net.steampn.createhorsepower.content.attachment.AttachmentSelection.selectionRejected(player,harness,profile),
+                    "Repeated rejected explicit selection fell back to a different led worker, click "+click);
+        }
+    }
+
+    private static void assertDeliberateFallback(GameTestHelper h,BlockPos pos,Player player,ItemStack harness,
+            Cow fallback,net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity crank,
+            net.steampn.createhorsepower.content.attachment.AttachmentProfile profile) {
+        h.assertTrue(!net.steampn.createhorsepower.content.attachment.AttachmentSelection.hasSelection(player,harness,profile),
+                "Explicit cancel did not remove selection tombstone");
+        int count=harness.getCount();
+        attach(h,pos,player,harness);
+        h.assertTrue(crank.occupied()==1 && crank.engine().isAssignedWorker(fallback.getUUID())
+                        && harness.getCount()==count-1,"Explicit cancellation must restore ordinary player-lead attachment");
+        crank.detachWorker(true);
+        fallback.setLeashedTo(player,true);
+    }
+
     // The loader adapters invoke its actual hooks and record the registered
     // protection listeners. All attempts run synchronously in this test tick.
     static void protectedSelection(GameTestHelper h, Player player,

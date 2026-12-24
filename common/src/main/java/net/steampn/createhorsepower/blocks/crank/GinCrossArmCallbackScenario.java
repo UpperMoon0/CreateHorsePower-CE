@@ -51,6 +51,7 @@ public final class GinCrossArmCallbackScenario {
 
     public static void run(GameTestHelper h) {
         for (String hook : new String[]{"before", "start", "stop", "excluded"}) runVariant(h, hook);
+        lowerSweepDuringCommit(h);
     }
 
     private static void runVariant(GameTestHelper h, String hook) {
@@ -185,4 +186,107 @@ public final class GinCrossArmCallbackScenario {
             AttachmentProfileRegistry.replace(originalProfiles);
         }
     }
+
+    /** The first paid harness breaks during physical work; a real Rhino
+     * WorkerDetached listener fits a yoke before the second arm commits. */
+    private static void lowerSweepDuringCommit(GameTestHelper h) {
+        var center = new BlockPos(12, 3, 12);
+        var pos = h.absolutePos(center);
+        var level = h.getLevel();
+        for (int x=-7; x<=7; x++) for (int z=-7; z<=7; z++) {
+            h.setBlock(center.offset(x,-1,z), Blocks.POLISHED_ANDESITE);
+            for (int y=0;y<=4;y++) h.setBlock(center.offset(x,y,z), Blocks.AIR);
+        }
+        var originalProfiles = AttachmentProfileRegistry.all();
+        var fragile = new AttachmentProfile(CHPApi.modId("test_fragile_harness"), Integer.MAX_VALUE,
+                Set.of(CHPApi.modId("work_harness")), Set.of(), AttachmentMode.HARNESS, 6,
+                Set.of(), Set.of(), Set.of(), true, true, 1, 1);
+        var profiles = new ArrayList<>(originalProfiles);
+        profiles.add(fragile);
+        AttachmentProfileRegistry.replace(profiles);
+        Cow first = null, later = null;
+        try {
+            var current = MachineRules.class.getDeclaredField("current");
+            current.setAccessible(true);
+            var originalRules = current.get(null);
+            try {
+                var rules = new JsonObject();
+                rules.addProperty("radius", 4.625f);
+                rules.addProperty("minimum", 1);
+                rules.addProperty("work_ticks", 100);
+                new MachineRules.Loader().apply(Map.of(CHPApi.modId("horse_gin"), rules),
+                        level.getServer().getResourceManager(), InactiveProfiler.INSTANCE);
+                h.setBlock(center, BlockRegister.HORSE_GIN.get());
+                var gin = (AbstractHorseCrankBlockEntity) level.getBlockEntity(pos);
+                var player = IcyTestActors.survival(h);
+                player.getAbilities().instabuild = false;
+                player.setPos(pos.getX()+1.5,pos.getY(),pos.getZ()+1.5);
+                var origin = Vec3.atBottomCenterOf(pos);
+                first = cowAt(h, origin.add(4.625,0,0));
+                first.addTag("chp_detach_rebind"); // existing real script saves player, rebinds on detach
+                var harness = new ItemStack(BlockRegister.HARNESS.get());
+                player.setItemInHand(InteractionHand.MAIN_HAND, harness);
+                h.assertTrue(AttachmentSelection.select(player,first,harness)
+                                && HorseCrankInteractions.attachAt(level,pos,level.getBlockState(pos),player,harness,InteractionHand.MAIN_HAND)
+                                == HorseCrankInteractions.Outcome.SUCCESS && harness.isEmpty(),
+                        "First fragile paid harness failed to attach");
+                var firstArm = gin.engineFor(first.getUUID());
+
+                later = cowAt(h, origin.add(-4.625,0,0));
+                later.setLeashedTo(player,true);
+                var lead = new ItemStack(Items.LEAD);
+                player.setItemInHand(InteractionHand.MAIN_HAND,lead);
+                h.assertTrue(HorseCrankInteractions.attachAt(level,pos,level.getBlockState(pos),player,lead,InteractionHand.MAIN_HAND)
+                                == HorseCrankInteractions.Outcome.SUCCESS, "Later lead failed to attach");
+                var laterArm = gin.engineFor(later.getUUID());
+                h.assertTrue(firstArm != laterArm
+                                && gin.diagnosticArms().indexOf(firstArm) < gin.diagnosticArms().indexOf(laterArm)
+                                && gin.occupied() == 2,
+                        "Expected the fragile equipment to commit before the later original lead");
+                var wall = center.offset(4,2,0);
+                h.assertTrue(gin.ginGeometry().rigidYokeMask() == 0
+                                && gin.ginGeometry().collisions(new AABB(h.absolutePos(wall)),pos).isEmpty(),
+                        "Wall must not intersect lead/harness rigid geometry");
+                h.setBlock(wall, Blocks.STONE);
+                var yoke = new ItemStack(BlockRegister.YOKE.get());
+                player.setItemInHand(InteractionHand.MAIN_HAND,yoke);
+                var beforeFirst = first.position();
+                var beforeLater = later.position();
+                var beforeTag = new net.minecraft.nbt.CompoundTag();
+                laterArm.write(beforeTag,false);
+
+                gin.tick();
+                h.assertTrue(first.getTags().contains("chp_detach_notified")
+                                && first.getTags().contains("chp_detach_rebound") && yoke.isEmpty()
+                                && gin.occupied() == 2 && gin.ginGeometry().rigidYokeMask() != 0
+                                && gin.engineFor(first.getUUID()).attachmentMode() == AttachmentMode.YOKE
+                                && first.position().distanceToSqr(beforeFirst) > 1e-8,
+                        "First real work must break harness and perform successful script yoke reattachment");
+                var afterTag = new net.minecraft.nbt.CompoundTag();
+                laterArm.write(afterTag,false);
+                h.assertTrue(laterArm.isAssignedWorker(later.getUUID()) && !laterArm.isWorking()
+                                && later.position().distanceToSqr(beforeLater) < 1e-8
+                                && afterTag.getInt("WorkTicks") == beforeTag.getInt("WorkTicks")
+                                && gin.getGeneratedSpeed() == 0 && gin.calculateAddedStressCapacity() == 0
+                                && gin.statusLine().contains("Sweep obstructed"),
+                        "Mid-commit yoke obstruction must prevent the later original work and all final output");
+                h.setBlock(wall,Blocks.AIR);
+                for(int n=0;n<12;n++) gin.tick();
+                h.assertTrue(gin.occupied() == 2 && gin.engineFor(first.getUUID()).isWorking()
+                                && laterArm.isWorking() && gin.getGeneratedSpeed() != 0
+                                && later.position().distanceToSqr(beforeLater) > 1e-8,
+                        "Clearing new yoke obstruction must resume both real reserved workers");
+            } finally {
+                current.set(null,originalRules);
+                h.setBlock(center,Blocks.AIR);
+                if(first!=null) first.discard();
+                if(later!=null) later.discard();
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot isolate machine rules for lower sweep callback test", e);
+        } finally {
+            AttachmentProfileRegistry.replace(originalProfiles);
+        }
+    }
+
 }

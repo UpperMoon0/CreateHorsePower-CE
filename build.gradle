@@ -63,15 +63,23 @@ def ALLOWED_ADAPTERS = [
         // Loader-specific GameTest registration annotations; shared scenario remains in common.
         'net/steampn/createhorsepower/gametest/AttachmentDurabilityGameTests.java',
         'net/steampn/createhorsepower/gametest/GinHitboxGameTests.java',
+        // Jade 11 FriendlyByteBuf vs Jade 15 RequestBlockPacket in guarded GameTests.
+        'net/steampn/createhorsepower/compat/jade/GinJadeGameTestBridge.java',
         // Forge canReach/getBlockReach vs NeoForge canInteractWithBlock/blockInteractionRange.
         'net/steampn/createhorsepower/mixin/GinUsePacketMixin.java',
         'net/steampn/createhorsepower/mixin/GinBreakPacketMixin.java',
+        // ForgeHooks vs CommonHooks and NeoForge multipart target mapping.
+        'net/steampn/createhorsepower/mixin/EquipmentInteractionMixin.java',
+        // MobRenderer dual Mojang/SRG leash endpoint vs NeoForge EntityRenderer.
+        'net/steampn/createhorsepower/mixin/GinLeadRenderMixin.java',
         // Highlight partial tick uses float on Forge and DeltaTracker on NeoForge.
         'net/steampn/createhorsepower/client/outline/GinOutlineEvents.java',
         // Forge used Level while NeoForge uses TooltipContext in Item.appendHoverText.
         'net/steampn/createhorsepower/content/attachment/AttachmentItem.java',
         // Structural block interaction APIs and GameTest annotations differ by loader.
         'net/steampn/createhorsepower/blocks/horse_crank/GinStructuralPlatformBlock.java',
+        // Forge restore(force, notify) vs NeoForge snapshot.restore(flags).
+        'net/steampn/createhorsepower/blocks/horse_crank/GinBlockItem.java',
         'net/steampn/createhorsepower/gametest/OrbitDirectionGameTests.java',
         // Minecraft 1.20.1 and 1.21.1 use different SavedData factories/signatures.
         'net/steampn/createhorsepower/blocks/crank/GinNeighborRefreshData.java',

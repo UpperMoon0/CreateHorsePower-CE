@@ -65,6 +65,33 @@ class MachineWorkAreaTest {
         }
     }
 
+    @Test void lowerTipAndYokeClearanceFollowsRotatingQuantizedModel() {
+        for (float radius : new float[]{3, 4.5f, 6}) {
+            var probe = new Probe();
+            // The native tip reaches into y=2, even with a flexible lead.
+            probe.obstructed.add(new BlockPos(Math.round(radius),2,0));
+            assertEquals("Sweep obstructed", MachineWorkArea.GIN.inspectStructure(probe,radius,false));
+            assertEquals("Sweep obstructed", MachineWorkArea.GIN.inspectStructure(probe,radius,true));
+            probe.obstructed.clear();
+            // Lower space under the beam, outside its rigid tip/yoke annuli,
+            // remains free for legitimate short worker path obstructions.
+            probe.obstructed.add(new BlockPos(2,2,2));
+            if(radius>=4.5f) assertEquals("", MachineWorkArea.GIN.inspectStructure(probe,radius,true));
+        }
+        var probe = new Probe();
+        // radius=4.625 produces a yoke-only annulus into these cells;
+        // cover an inner cardinal cell and a rotated outer corner.
+        for (var cell : new BlockPos[]{new BlockPos(4,2,0), new BlockPos(5,2,2)}) {
+            probe.obstructed.add(cell);
+            assertEquals("", MachineWorkArea.GIN.inspectStructure(probe,4.625f,false));
+            assertEquals("Sweep obstructed", MachineWorkArea.GIN.inspectStructure(probe,4.625f,true));
+            probe.obstructed.clear();
+            probe.unavailable.add(new BlockPos(cell.getX(),0,cell.getZ()));
+            assertEquals("Waiting for sweep area", MachineWorkArea.GIN.inspectStructure(probe,4.625f,true));
+            probe.unavailable.clear();
+        }
+    }
+
     @Test void unavailableColumnStopsBeforeReadingItsBlocksAndRecovers() {
         var probe = new Probe();
         probe.unavailable.add(new BlockPos(4,0,0));

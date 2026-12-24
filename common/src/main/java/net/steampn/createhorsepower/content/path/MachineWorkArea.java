@@ -3,6 +3,7 @@ package net.steampn.createhorsepower.content.path;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import net.steampn.createhorsepower.blocks.crank.GinHitboxes;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,13 +15,19 @@ import java.util.List;
  */
 public enum MachineWorkArea {
     CRANK {
-        @Override public String inspectStructure(StructureProbe probe, float radius) {
+        @Override public String inspectStructure(StructureProbe probe, float radius, boolean rigidYoke) {
             return "";
         }
     },
     GIN {
-        @Override public String inspectStructure(StructureProbe probe, float radius) {
+        @Override public String inspectStructure(StructureProbe probe, float radius, boolean rigidYoke) {
             double clearance = radius + .5;
+            // Both the metal tip and an equipped wooden yoke hang below
+            // the usual y=3 overhead disk. Derive their exact full-turn
+            // radial envelopes from the same cuboids as model collision.
+            // Flexible leads/harness traces have no additional clearance.
+            var tipSweep = GinHitboxes.tipAndYokeSweep(radius, rigidYoke);
+            for (var ring : tipSweep) clearance = Math.max(clearance, Math.sqrt(ring.outerSquared()));
             int extent = (int) Math.ceil(clearance);
             for (int x = -extent; x <= extent; x++) {
                 for (int z = -extent; z <= extent; z++) {
@@ -31,6 +38,12 @@ public enum MachineWorkArea {
                     // loaded chunk. Never query a missing column's block state.
                     if (!probe.loaded(x, 3, z)) return "Waiting for sweep area";
                     if (!probe.clear(x, 3, z)) return "Sweep obstructed";
+                    for (var ring : tipSweep) {
+                        for (int y = (int) Math.floor(ring.minY()); y < Math.ceil(ring.maxY()); y++) {
+                            if (y != 3 && ring.intersectsCell(x, y, z) && !probe.clear(x, y, z))
+                                return "Sweep obstructed";
+                        }
+                    }
                     if (Math.abs(x) <= 1 && Math.abs(z) <= 1 && (x != 0 || z != 0)
                             && !probe.sturdy(x, -1, z)) return "Missing 3x3 foundation";
                     if (dx * dx + dz * dz < 2.56) {
@@ -52,9 +65,17 @@ public enum MachineWorkArea {
         boolean sturdy(int x, int y, int z);
     }
 
-    public abstract String inspectStructure(StructureProbe probe, float radius);
+    public abstract String inspectStructure(StructureProbe probe, float radius, boolean rigidYoke);
+
+    public String inspectStructure(StructureProbe probe, float radius) {
+        return inspectStructure(probe, radius, false);
+    }
 
     public String inspectStructure(Level level, BlockPos center, float radius) {
+        return inspectStructure(level, center, radius, false);
+    }
+
+    public String inspectStructure(Level level, BlockPos center, float radius, boolean rigidYoke) {
         return inspectStructure(new StructureProbe() {
             @Override public boolean loaded(int x, int y, int z) {
                 return MachineWorkArea.this == GIN
@@ -85,7 +106,7 @@ public enum MachineWorkArea {
                 BlockPos pos = center.offset(x, y, z);
                 return level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
             }
-        }, radius);
+        }, radius, rigidYoke);
     }
 
     public BlockPos[] offsets(float radius) { return ringOffsets(radius); }

@@ -54,6 +54,7 @@ public final class GinComparatorEdgeScenario {
         final LevelChunk chunk;
         final Map<BlockPos,BlockState> previous = new LinkedHashMap<>();
         final java.util.List<BlockPos> entities = new java.util.ArrayList<>();
+        final java.util.List<BlockPos> comparatorCells = new java.util.ArrayList<>();
 
         Fixture(ServerLevel level, int x, int z) {
             this.level=level;
@@ -71,6 +72,14 @@ public final class GinComparatorEdgeScenario {
         }
 
         ComparatorBlockEntity comparator(BlockPos pos, Direction facing) {
+            comparatorCells.add(pos.immutable());
+            // The far FULL fixture invokes a scheduled native tick directly
+            // (not by the world scheduler). A previous saved GameTest run can
+            // retain that synthetic comparator's original queued tick.
+            if (level.getBlockTicks().hasScheduledTick(pos, Blocks.COMPARATOR)) {
+                com.mojang.logging.LogUtils.getLogger().info("CHP_COMPARATOR_FIXTURE_CLEARED_PREVIOUS_TICK {}",pos);
+                clearComparatorTick(pos);
+            }
             set(pos.below(),Blocks.STONE.defaultBlockState());
             var state=Blocks.COMPARATOR.defaultBlockState().setValue(DiodeBlock.FACING,facing);
             set(pos,state);
@@ -79,7 +88,16 @@ public final class GinComparatorEdgeScenario {
             return be;
         }
 
+        private void clearComparatorTick(BlockPos pos) {
+            if (level.getBlockTicks().hasScheduledTick(pos, Blocks.COMPARATOR))
+                level.getBlockTicks().clearArea(new net.minecraft.world.level.levelgen.structure.BoundingBox(
+                        pos.getX(),pos.getY(),pos.getZ(),pos.getX(),pos.getY(),pos.getZ()));
+        }
+
         void close() {
+            // Remove only this disposable fixture's scheduled comparator
+            // ticks so a second suite cannot inherit an artificial witness.
+            comparatorCells.forEach(this::clearComparatorTick);
             for(var pos:entities) chunk.removeBlockEntity(pos);
             previous.forEach((pos,state)->chunk.getSection(level.getSectionIndex(pos.getY()))
                     .setBlockState(pos.getX()&15,pos.getY()&15,pos.getZ()&15,state));
@@ -141,7 +159,11 @@ public final class GinComparatorEdgeScenario {
             h.assertTrue(!GinStructure.loaded(level,missing) && before.equals(tickets(level,missing))
                             && !level.getBlockTicks().hasScheduledTick(destination,Blocks.COMPARATOR)
                             && comparator.getOutputSignal()==0,
-                    "Deferred notification loaded/ticketed/scheduled missing-side diode: "+through);
+                    "Deferred notification loaded/ticketed/scheduled missing-side diode: "+through
+                            +" loaded="+GinStructure.loaded(level,missing)+" before="+before
+                            +" now="+tickets(level,missing)+" scheduled="
+                            +level.getBlockTicks().hasScheduledTick(destination,Blocks.COMPARATOR)
+                            +" output="+comparator.getOutputSignal());
 
             makeNeighborhoodAvailable(level,destination);
             int ready=GinPerimeter.loadedOutputPorts(level,hub);
@@ -189,4 +211,65 @@ public final class GinComparatorEdgeScenario {
             fixture.close();
         }
     }
+
+    /** Direct external deletion of a loaded part cannot destroy an absent
+     * owner or queue destruction against an unknown generation. */
+    public static void externalProxyRemoval(GameTestHelper h) {
+        var level=h.getLevel();
+        int chunkX=460, chunkZ=460;
+        var partFixture=new Fixture(level,chunkX,chunkZ);
+        var part=new BlockPos(chunkX<<4,64,(chunkZ<<4)+8);
+        var hub=part.west();
+        try {
+            var state=BlockRegister.GIN_STRUCTURE.get().defaultBlockState()
+                    .setValue(GinStructuralBlock.DX,2).setValue(GinStructuralBlock.DZ,1);
+            partFixture.set(part,state);
+            h.assertTrue(GinStructure.loaded(level,part) && !GinStructure.loaded(level,hub)
+                            && GinStructure.hasUnloadedOwner(level,part,state),
+                    "Fixture must have a loaded proxy and absent owning chunk");
+            String before=tickets(level,hub);
+            // Native Level#setBlock is the external replacement entrypoint;
+            // suppress unrelated generic neighbor shape sweeps.
+            h.assertTrue(level.setBlock(part,Blocks.AIR.defaultBlockState(),
+                            net.minecraft.world.level.block.Block.UPDATE_CLIENTS
+                                    | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE)
+                            && level.getBlockState(part).isAir()
+                            && !GinStructure.loaded(level,hub) && before.equals(tickets(level,hub)),
+                    "External proxy deletion must not load, ticket or destroy absent hub");
+            var hubFixture=new Fixture(level,chunkX-1,chunkZ);
+            try {
+                var hubState=BlockRegister.HORSE_GIN.get().defaultBlockState();
+                // Represent the current generation now available in the
+                // owner chunk. The removed proxy carried no instance UUID,
+                // so this may be the former or a replacement machine.
+                hubFixture.set(hub,hubState);
+                var current=(AbstractHorseCrankBlockEntity) BlockRegister.HORSE_GIN.get().newBlockEntity(hub,hubState);
+                hubFixture.entity(current);
+                var generation=current.engine().crankInstanceUuid();
+                for(var cell:GinStructure.parts(hub)) {
+                    if(cell.equals(part)) continue;
+                    var proxy=BlockRegister.GIN_STRUCTURE.get().defaultBlockState()
+                            .setValue(GinStructuralBlock.DX,cell.getX()-hub.getX()+1)
+                            .setValue(GinStructuralBlock.DZ,cell.getZ()-hub.getZ()+1);
+                    (cell.getX()>>4==chunkX?partFixture:hubFixture).set(cell,proxy);
+                }
+                h.assertTrue(GinStructure.ensure(level,hub).isEmpty()
+                                && level.getBlockState(part).is(BlockRegister.GIN_STRUCTURE.get())
+                                && hub.equals(GinStructure.owner(level,part))
+                                && level.getBlockEntity(hub)==current
+                                && generation.equals(current.engine().crankInstanceUuid()),
+                        "Current live hub must repair vacant proxy without destructive stale owner intent");
+                com.mojang.logging.LogUtils.getLogger().info(
+                        "CHP_PROXY_ABSENT_OWNER before_ticket={} current_generation_preserved=true",before);
+            } finally {
+                hubFixture.close();
+            }
+            h.succeed();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot inspect unloaded owner ticket state",e);
+        } finally {
+            partFixture.close();
+        }
+    }
+
 }

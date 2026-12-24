@@ -69,6 +69,11 @@ public final class HorsePowerGameTests {
         AttachmentSelectionScenario.run(helper, helper.makeMockSurvivalPlayer(), helper.makeMockSurvivalPlayer());
     }
 
+    @GameTest(template = "kinetic_network", batch = "chp_rejected_equipment_selection", timeoutTicks = 100)
+    public static void repeatedRejectedEquipmentSelection(GameTestHelper helper) {
+        AttachmentSelectionScenario.repeatedRejected(helper, helper.makeMockSurvivalPlayer(), helper.makeMockSurvivalPlayer());
+    }
+
     @GameTest(template = "kinetic_network", batch = "chp_direct_equipment_protection", timeoutTicks = 100)
     public static void directEquipmentHonorsNativeProtection(GameTestHelper helper) {
         var player=helper.makeMockSurvivalPlayer();

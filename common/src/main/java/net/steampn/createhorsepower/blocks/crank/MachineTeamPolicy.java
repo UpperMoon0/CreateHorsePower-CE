@@ -96,6 +96,7 @@ abstract class MachineTeamPolicy {
     private static final class Gin extends MachineTeamPolicy {
         private String structureProblem = "";
         private int nextInspection;
+        private boolean inspectedYoke;
         private double teamStep;
         private double phase = Double.NaN;
 
@@ -176,22 +177,35 @@ abstract class MachineTeamPolicy {
             return mask;
         }
 
-        private int prepare(AbstractHorseCrankBlockEntity host, long[] revisions) {
-            String baseProblem = GinStructure.ensure(host.level(), host.pos());
-            if (!baseProblem.isEmpty() || --nextInspection <= 0 || host.occupied() == 0) {
-                nextInspection = 10;
+        private void inspect(AbstractHorseCrankBlockEntity host, String baseProblem, boolean due) {
+            boolean yoke = host.physicalYokeMask() != 0;
+            if (!baseProblem.isEmpty() || due || yoke != inspectedYoke || host.occupied() == 0) {
+                // Empty hubs only checked their physical base, not the
+                // sweep. Never let that cheaper inspection authorize a first
+                // occupied tick before the full loaded sweep is inspected.
+                nextInspection = host.occupied() == 0 ? 0 : 10;
+                inspectedYoke = yoke;
                 String problem = !baseProblem.isEmpty() ? baseProblem
-                        : host.occupied() == 0 ? "" : policy.workArea().inspectStructure(host.level(), host.pos(), host.sweepRadius());
+                        : host.occupied() == 0 ? "" : policy.workArea().inspectStructure(
+                                host.level(), host.pos(), host.sweepRadius(), yoke);
                 if (!structureProblem.equals(problem)) {
                     structureProblem = problem;
                     host.syncToClient();
                 }
             }
+        }
+
+        private int prepare(AbstractHorseCrankBlockEntity host, long[] revisions) {
+            String baseProblem = GinStructure.ensure(host.level(), host.pos());
             int willing = 0;
             for (int i = 0; i < arms.length; i++) {
                 if (arms[i].getWorkerUuid() != null && arms[i].sameLiveRevision(revisions[i])
                         && arms[i].prepareWork() && arms[i].sameLiveRevision(revisions[i])) willing |= 1 << i;
             }
+            if (!liveHost(host)) return 0;
+            // Worker resolution in prepareWork can reveal a rigid yoke that
+            // was absent at the start of this tick. Inspect before any work.
+            inspect(host, baseProblem, --nextInspection <= 0);
             int minimum = policy.rules().minimum();
             if (!structureProblem.isEmpty() || Integer.bitCount(willing) < minimum) return 0;
             // Fire veto hooks before moving any worker or consuming fuel.
@@ -202,6 +216,25 @@ abstract class MachineTeamPolicy {
             // An earlier worker may lose its live backend even without changing
             // its reservation epoch during a later sweep's start callback.
             return willing;
+        }
+
+        private boolean liveHost(AbstractHorseCrankBlockEntity host) {
+            return !host.isRemoved() && GinStructure.loaded(host.level(), host.pos())
+                    && host.level().getBlockEntity(host.pos()) == host;
+        }
+
+        private int reconcileRigidClearance(AbstractHorseCrankBlockEntity host, int mask,
+                                            long[] revisions, int transitioned) {
+            if ((host.physicalYokeMask() != 0) != inspectedYoke)
+                inspect(host, GinStructure.ensure(host.level(), host.pos()), false);
+            if (structureProblem.isEmpty()) return mask;
+            // Do not restart a stopped original in this tick. Stabilize once
+            // with an empty mask; stop callbacks may fit or remove more yokes,
+            // but this tick cannot authorize new movement or output.
+            int stopped = stabilize(0, revisions, transitioned);
+            if (liveHost(host) && (host.physicalYokeMask() != 0) != inspectedYoke)
+                nextInspection = 0;
+            return stopped;
         }
 
         private void alignTeam(AbstractHorseCrankBlockEntity host, int willing) {
@@ -233,6 +266,9 @@ abstract class MachineTeamPolicy {
                 transitioned |= 1 << i;
                 mask = stabilize(mask, revisions, transitioned);
             }
+            if (!liveHost(host)) return;
+            mask = reconcileRigidClearance(host, mask, revisions, transitioned);
+            if (!liveHost(host)) return;
             alignTeam(host, mask);
             for (int i = 0; i < arms.length; i++) {
                 if (arms[i].getWorkerUuid() != null && arms[i].sameLiveRevision(revisions[i]))
@@ -242,6 +278,12 @@ abstract class MachineTeamPolicy {
                 // but later work and the final output must use the live team.
                 int prior = mask;
                 mask = stabilize(mask, revisions, transitioned);
+                if (!liveHost(host)) return;
+                // Equipment wear or a stop notification can fit a new rigid
+                // yoke to a live Gin. Earlier work is real; no later work or
+                // final positive output may bypass the new swept obstruction.
+                mask = reconcileRigidClearance(host, mask, revisions, transitioned);
+                if (!liveHost(host)) return;
                 if (prior != mask) alignTeam(host, mask);
             }
         }

@@ -88,6 +88,8 @@ final class AttachmentTransactionScenario {
             h.setBlock(center, Blocks.AIR);
         }
 
+        staleRepairCallbacks(h,player);
+
         for (String variant : new String[]{"output", "path", "attached"}) {
             h.setBlock(center, BlockRegister.HORSE_CRANK.get());
             var original = (AbstractHorseCrankBlockEntity) level.getBlockEntity(pos);
@@ -269,4 +271,161 @@ final class AttachmentTransactionScenario {
             }
         }
     }
+
+    /** Actual stale loaded paid leash repair fires the earlier WorkerDetached
+     * hook before the next player's ordinary beforeAttach authorization. */
+    private static void staleRepairCallbacks(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
+        var center = new BlockPos(12,3,12);
+        var pos = h.absolutePos(center);
+        var level = h.getLevel();
+        var registry = net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.all();
+        var custom = new net.steampn.createhorsepower.content.attachment.AttachmentProfile(
+                net.steampn.createhorsepower.platform.CHPApi.modId("test_stale_paid_leash"), Integer.MAX_VALUE,
+                java.util.Set.of(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Items.STONE)),
+                java.util.Set.of(),net.steampn.createhorsepower.content.attachment.AttachmentMode.VANILLA_LEASH,
+                6, java.util.Set.of(),java.util.Set.of(),java.util.Set.of(),true,true,1);
+        var profiles = new java.util.ArrayList<>(registry);
+        profiles.add(custom);
+        net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.replace(profiles);
+        try {
+            for(String variant:new String[]{"remove","replace","stack","move","selection"}) {
+                player.setPos(pos.getX()+2.5,pos.getY(),pos.getZ()+1.5);
+                for(int x=-6;x<=6;x++) for(int z=-6;z<=6;z++) {
+                    h.setBlock(center.offset(x,-1,z),Blocks.POLISHED_ANDESITE);
+                    for(int y=0;y<=3;y++) h.setBlock(center.offset(x,y,z),Blocks.AIR);
+                }
+                boolean gin=variant.equals("replace");
+                h.setBlock(center,gin?BlockRegister.HORSE_GIN.get():BlockRegister.HORSE_CRANK.get());
+                var original=(AbstractHorseCrankBlockEntity)level.getBlockEntity(pos);
+                var old=java.util.Objects.requireNonNull(EntityType.COW.create(level));
+                var origin=Vec3.atBottomCenterOf(pos);
+                old.moveTo(origin.x+3,origin.y,origin.z,0,0);
+                old.setPersistenceRequired();
+                h.assertTrue(level.addFreshEntity(old)&&level.getEntity(old.getUUID())==old,"Stale old worker unloaded");
+                old.addTag("chp_stale_"+variant);
+                old.setLeashedTo(player,true);
+                var paid=new ItemStack(Items.STONE);
+                player.setItemInHand(InteractionHand.MAIN_HAND,paid);
+                h.assertTrue(HorseCrankInteractions.attachAt(level,pos,level.getBlockState(pos),player,paid,InteractionHand.MAIN_HAND)
+                                ==HorseCrankInteractions.Outcome.SUCCESS && paid.isEmpty()
+                                && WorkerAttachmentControl.hasMarker(old) && original.occupied()==1,
+                        "Paid former worker fixture failed");
+                var foreign=LeashFenceKnotEntity.getOrCreateKnot(level,pos.offset(0,0,6));
+                old.setLeashedTo(foreign,true);
+                h.assertTrue(!original.engineFor(old.getUUID()).isWorkerAttachmentValid(old),
+                        "Former paid worker must have genuinely stale backend");
+
+                var next=java.util.Objects.requireNonNull(EntityType.COW.create(level));
+                next.moveTo(origin.x-3,origin.y,origin.z,0,0);
+                next.setPersistenceRequired();
+                h.assertTrue(level.addFreshEntity(next)&&level.getEntity(next.getUUID())==next,"New worker unloaded");
+                next.setLeashedTo(player,true);
+                var held=variant.equals("selection")?new ItemStack(BlockRegister.HARNESS.get(),2):new ItemStack(Items.STONE,2);
+                player.setItemInHand(InteractionHand.MAIN_HAND,held);
+                if(variant.equals("selection"))
+                    h.assertTrue(AttachmentSelection.select(player,next,held),"New explicit selection missing");
+                var beforePosition=player.position();
+                var result=HorseCrankInteractions.attachAt(level,pos,level.getBlockState(pos),player,held,InteractionHand.MAIN_HAND);
+                h.assertTrue(old.getTags().contains("chp_stale_mutated") && old.getTags().contains("chp_stale_notified")
+                                && !old.getTags().contains("chp_stale_duplicate"),
+                        "Actual uncancelled stale WorkerDetached callback did not execute exactly once: "+variant);
+                h.assertTrue(result==HorseCrankInteractions.Outcome.FAIL && !WorkerAttachmentControl.hasMarker(next)
+                                && next.getLeashHolder()==player && original.occupied()==0
+                                && !WorkerAttachmentControl.hasMarker(old) && old.getLeashHolder()==foreign
+                                && held.getCount()==(variant.equals("stack")?1:2)
+                                && player.getItemInHand(InteractionHand.MAIN_HAND)==held,
+                        "Stale repair callback committed new worker/payment or disturbed old foreign leash: "+variant);
+                h.assertTrue(player.position().equals(beforePosition)!=variant.equals("move"),"Actor mutation witness missing");
+                if(variant.equals("remove")) h.assertTrue(level.getBlockState(pos).isAir() && level.getBlockEntity(pos)==null,
+                        "Stale repair resurrected removed crank");
+                else if(variant.equals("replace")) h.assertTrue(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity replacement
+                                && replacement!=original && replacement.occupied()==0 && replacement.isGin(),
+                        "Stale repair touched replacement Gin");
+                else h.assertTrue(level.getBlockEntity(pos)==original && !level.getBlockState(pos)
+                                .getValue(net.steampn.createhorsepower.blocks.crank.CrankProperties.HAS_WORKER),
+                        "Same live crank must remain cleared without new worker");
+                var refunded=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(pos).inflate(7),
+                        entity->entity.getItem().is(Items.STONE));
+                h.assertTrue(refunded.stream().mapToInt(item->item.getItem().getCount()).sum()==1,
+                        "Former paid equipment must refund exactly once: "+variant);
+                refunded.forEach(net.minecraft.world.entity.item.ItemEntity::discard);
+                AttachmentSelection.finish(player,held,net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.resolve(held).orElseThrow());
+                next.dropLeash(false,false);
+                old.discard();next.discard();foreign.discard();
+                h.setBlock(center,Blocks.AIR);
+            }
+            staleRepairPositive(h,player);
+        } finally {
+            net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry.replace(registry);
+        }
+    }
+
+
+    private static void staleRepairPositive(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
+        var center=new BlockPos(12,3,12);
+        var pos=h.absolutePos(center);
+        var level=h.getLevel();
+        var origin=Vec3.atBottomCenterOf(pos);
+        player.setPos(pos.getX()+2.5,pos.getY(),pos.getZ()+1.5);
+        h.setBlock(center,BlockRegister.HORSE_GIN.get());
+        var gin=(AbstractHorseCrankBlockEntity)level.getBlockEntity(pos);
+        var generation=gin.diagnosticArms().get(0).crankInstanceUuid();
+        Cow old=null, good=null, next=null;
+        LeashFenceKnotEntity foreign=null;
+        try {
+            old=java.util.Objects.requireNonNull(EntityType.COW.create(level));
+            good=java.util.Objects.requireNonNull(EntityType.COW.create(level));
+            next=java.util.Objects.requireNonNull(EntityType.COW.create(level));
+            Cow[] workers={old,good,next};
+            Vec3[] positions={origin.add(4.5,0,0),origin.add(-4.5,0,0),origin.add(0,0,4.5)};
+            for(int i=0;i<workers.length;i++) {
+                var worker=workers[i];
+                var start=positions[i];
+                worker.moveTo(start.x,start.y,start.z,0,0);
+                worker.setPersistenceRequired();
+                h.assertTrue(level.addFreshEntity(worker)&&level.getEntity(worker.getUUID())==worker,
+                        "Positive stale repair fixture worker unavailable");
+                if(i==2) break;
+                worker.setLeashedTo(player,true);
+                var item=new ItemStack(Items.STONE);
+                player.setItemInHand(InteractionHand.MAIN_HAND,item);
+                h.assertTrue(HorseCrankInteractions.attachAt(level,pos,level.getBlockState(pos),player,item,InteractionHand.MAIN_HAND)
+                                ==HorseCrankInteractions.Outcome.SUCCESS && item.isEmpty(),
+                        "Paid original sweep fixture failed");
+            }
+            var oldArm=gin.engineFor(old.getUUID());
+            var goodArm=gin.engineFor(good.getUUID());
+            h.assertTrue(oldArm==gin.diagnosticArms().get(0) && goodArm!=oldArm && gin.engine()==oldArm
+                            && gin.occupied()==2,"Expected stale first occupied arm and later intact arm");
+            var goodGeneration=goodArm.crankInstanceUuid();
+            var goodKnot=good.getLeashHolder();
+            foreign=LeashFenceKnotEntity.getOrCreateKnot(level,pos.offset(0,0,6));
+            old.setLeashedTo(foreign,true);
+            next.setLeashedTo(player,true);
+            var replacement=new ItemStack(Items.STONE);
+            player.setItemInHand(InteractionHand.MAIN_HAND,replacement);
+            var outcome=HorseCrankInteractions.attachAt(level,pos,level.getBlockState(pos),player,replacement,InteractionHand.MAIN_HAND);
+            h.assertTrue(outcome==HorseCrankInteractions.Outcome.SUCCESS && replacement.isEmpty()
+                            && level.getBlockEntity(pos)==gin && generation.equals(gin.diagnosticArms().get(0).crankInstanceUuid())
+                            && gin.occupied()==2 && !oldArm.isAssignedWorker(old.getUUID())
+                            && gin.engineFor(next.getUUID()).isAssignedWorker(next.getUUID())
+                            && goodArm.isAssignedWorker(good.getUUID()) && goodGeneration.equals(goodArm.crankInstanceUuid())
+                            && good.getLeashHolder()==goodKnot && old.getLeashHolder()==foreign
+                            && !WorkerAttachmentControl.hasMarker(old) && WorkerAttachmentControl.hasMarker(next),
+                    "Legitimate first-arm stale repair must preserve live Gin generation and commit new payment");
+            var refunds=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(pos).inflate(7),
+                    entity->entity.getItem().is(Items.STONE));
+            h.assertTrue(refunds.stream().mapToInt(item->item.getItem().getCount()).sum()==1,"Exactly one old stale payment must return");
+            refunds.forEach(net.minecraft.world.entity.item.ItemEntity::discard);
+        } finally {
+            h.setBlock(center,Blocks.AIR);
+            if(old!=null)old.discard();
+            if(good!=null)good.discard();
+            if(next!=null)next.discard();
+            if(foreign!=null)foreign.discard();
+            level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(pos).inflate(7),
+                    entity->entity.getItem().is(Items.STONE)).forEach(net.minecraft.world.entity.item.ItemEntity::discard);
+        }
+    }
+
 }

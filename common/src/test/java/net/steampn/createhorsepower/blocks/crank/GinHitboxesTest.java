@@ -108,6 +108,23 @@ class GinHitboxesTest {
         assertTrue(localOutline.bounds().minX>2,"Only outline the selected rigid beam");
         assertFalse(geometry.collisions(new AABB(4.5,0,.2,5.5,1.8,.8),BlockPos.ZERO).iterator().hasNext());
     }
+    @Test void rotatedCollisionIteratorOnlyReturnsIntersectingVoxelShapes() {
+        var geometry=GinHitboxes.build(72,Math.PI/4,0);
+        var gap=new AABB(1.38,3.28,2.23,1.42,3.32,2.27);
+        var beam=new AABB(2.94,3.28,2.94,3.02,3.32,3.02);
+        assertTrue(geometry.intersects(gap,BlockPos.ZERO),"Witness must overlap a cuboid broad-phase bound");
+        assertFalse(Shapes.joinIsNotEmpty(geometry.shape(),Shapes.create(gap),BooleanOp.AND));
+        assertTrue(geometry.collisions(gap,BlockPos.ZERO).isEmpty(),
+                "Empty rotated corner must not produce any native collision");
+        assertTrue(Shapes.joinIsNotEmpty(geometry.shape(),Shapes.create(beam),BooleanOp.AND));
+        var origin=new BlockPos(30,10,-12);
+        var world=beam.move(origin);
+        var hits=geometry.collisions(world,origin);
+        assertFalse(hits.isEmpty());
+        assertTrue(hits.stream().allMatch(shape->Shapes.joinIsNotEmpty(shape,Shapes.create(world),BooleanOp.AND)),
+                "Every returned shape must intersect the actual world-space query");
+    }
+
     @Test void mixedAttachmentsPreservePartOrdinalsAndDimensionsAtRenderAngle() {
         var modes=new net.steampn.createhorsepower.content.attachment.AttachmentMode[]{
                 net.steampn.createhorsepower.content.attachment.AttachmentMode.VANILLA_LEASH,
