@@ -9,6 +9,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GinHitboxesTest {
+    @Test void eachAttachmentHasDistinctPresentationAndOnlyYokeIsRigid() {
+        var lead=GinAttachmentAppearance.of(net.steampn.createhorsepower.content.attachment.AttachmentMode.VANILLA_LEASH);
+        var harness=GinAttachmentAppearance.of(net.steampn.createhorsepower.content.attachment.AttachmentMode.HARNESS);
+        var yoke=GinAttachmentAppearance.of(net.steampn.createhorsepower.content.attachment.AttachmentMode.YOKE);
+        var virtual=GinAttachmentAppearance.of(net.steampn.createhorsepower.content.attachment.AttachmentMode.VIRTUAL_TETHER);
+        assertEquals(0,lead.leatherTraces()); assertFalse(lead.rigidYoke());
+        assertEquals(2,harness.leatherTraces()); assertFalse(harness.rigidYoke());
+        assertEquals(2,yoke.leatherTraces()); assertTrue(yoke.rigidYoke());
+        assertTrue(harness.traceWidth()<yoke.traceWidth());
+        assertEquals(1,virtual.leatherTraces()); assertFalse(virtual.rigidYoke());
+    }
+
+    @Test void vanillaLeadAnchorUsesExactQuantizedSweepTips() {
+        BlockPos pos=new BlockPos(7,20,-5);
+        Vec3 origin=Vec3.atBottomCenterOf(pos);
+        double angle=.73, radius=Math.round(4.53f*16)/16.0;
+        for(int i=0;i<4;i++) {
+            Vec3 tip=GinAttachmentAppearance.leadAnchor(pos,4.53f,angle,i);
+            double direction=angle+i*Math.PI/2;
+            assertEquals(origin.x+radius*Math.cos(direction),tip.x,1e-7);
+            assertEquals(origin.y+47/16.0,tip.y,1e-7);
+            assertEquals(origin.z+radius*Math.sin(direction),tip.z,1e-7);
+        }
+    }
+
     @Test void reservedBaseCellsPartitionTheAuthoredModelExactly() {
         var combined = Shapes.empty();
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {

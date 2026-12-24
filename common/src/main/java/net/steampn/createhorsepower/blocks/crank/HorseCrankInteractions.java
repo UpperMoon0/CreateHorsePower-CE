@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.steampn.createhorsepower.content.attachment.AttachmentMode;
 import net.steampn.createhorsepower.content.attachment.AttachmentProfile;
 import net.steampn.createhorsepower.content.attachment.AttachmentProfileRegistry;
+import net.steampn.createhorsepower.content.attachment.AttachmentSelection;
 import net.steampn.createhorsepower.content.machine.AnimalPowerMachinePolicy;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
@@ -211,10 +212,14 @@ public final class HorseCrankInteractions {
         if (attachment == null) return Outcome.PASS;
         if (!(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity target)) return Outcome.FAIL;
         var machine = target.engine().machinePolicy();
-        if (target.isGin() && attachment.maxWorkingRadius() < MachineRules.gin().radius()) return Outcome.FAIL;
+        if (target.isGin() && attachment.maxWorkingRadius() < MachineRules.gin().radius()) {
+            AttachmentSelection.message(player, "wrong_machine");
+            return Outcome.FAIL;
+        }
         if (!attachment.supportsMachine(machine.id())) {
             CHPDiagnostics.event("attach_rejected", level, pos, null, null,
                     "reason=attachment_machine_incompatible profile=" + attachment.id() + " machine=" + machine.id());
+            if (AttachmentSelection.isEquipment(attachmentStack)) AttachmentSelection.message(player, "wrong_machine");
             return Outcome.FAIL;
         }
 
@@ -233,12 +238,21 @@ public final class HorseCrankInteractions {
             return Outcome.SUCCESS;
         }
 
-        List<Mob> mobsNearPlayer = level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(7.0D), mob -> mob.isLeashed() && mob.getLeashHolder() == player);
+        boolean direct = AttachmentSelection.hasSelection(player, attachmentStack, attachment);
+        Mob selected = direct && level instanceof ServerLevel server
+                ? AttachmentSelection.selectedWorker(server, pos, player, attachmentStack, attachment) : null;
+        if (direct && selected == null) return Outcome.SUCCESS;
+        List<Mob> mobsNearPlayer = direct ? List.of(selected)
+                : level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(7.0D), mob -> mob.isLeashed() && mob.getLeashHolder() == player);
 
         if (mobsNearPlayer.isEmpty()) {
             CHPDiagnostics.event("attach_rejected", level, pos,
                     level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be ? be.engine().crankInstanceUuid() : null,
                     null, "reason=no_player_leashed_worker");
+            if (AttachmentSelection.isEquipment(attachmentStack)) {
+                AttachmentSelection.message(player, "select_first");
+                return Outcome.SUCCESS;
+            }
             return Outcome.PASS;
         }
 
@@ -287,6 +301,12 @@ public final class HorseCrankInteractions {
             return Outcome.FAIL;
         }
 
+        // Recheck after the script callback; selection grants no ownership or authorization.
+        if (direct && (!AttachmentSelection.canSelect(player, mob, attachment)
+                || !new AABB(pos).inflate(7.0D).intersects(mob.getBoundingBox()) || attachmentStack.isEmpty())) {
+            AttachmentSelection.message(player, "selection_unavailable");
+            return Outcome.FAIL;
+        }
         boolean attachmentItemConsumed = attachment.consumeOnAttach() && !player.getAbilities().instabuild;
 
         if (attachment.mode() == AttachmentMode.VANILLA_LEASH) {
@@ -310,15 +330,16 @@ public final class HorseCrankInteractions {
             // Preserve vanilla's successful knot-bind vibration/game-event semantics.
             level.gameEvent(player, GameEvent.BLOCK_ATTACH, pos);
         } else {
-            // Preserve the existing worker-selection contract: a player-held leash chooses
-            // the worker, then a non-vanilla backend takes ownership without a fence knot.
-            mob.dropLeash(true, true);
+            // A direct selection needs no lead. The optional existing player-held lead
+            // is returned only when it actually exists; never synthesize a lead.
+            if (mob.getLeashHolder() == player) mob.dropLeash(true, true);
         }
         if (level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be) {
             slot.attachWorker(mob, profile, attachment, attachmentStack, attachmentItemConsumed);
         } else {
             level.setBlock(pos, state.setValue(CrankProperties.HAS_WORKER, true), 3);
         }
+        if (direct) AttachmentSelection.finish(player, attachmentStack, attachment);
         if (attachmentItemConsumed) {
             attachmentStack.shrink(1);
         }

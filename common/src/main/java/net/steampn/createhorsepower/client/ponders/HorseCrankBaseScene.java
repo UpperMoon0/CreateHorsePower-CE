@@ -30,6 +30,7 @@ import net.steampn.createhorsepower.blocks.horse_crank.HorseCrankBlock;
 import net.steampn.createhorsepower.blocks.horse_crank.HorseCrankTileEntity;
 import net.steampn.createhorsepower.content.path.MachineWorkArea;
 import net.steampn.createhorsepower.registry.BlockRegister;
+import net.steampn.createhorsepower.content.attachment.AttachmentMode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,9 @@ public class HorseCrankBaseScene {
     private static final double CRANK_RADIUS = 2.5;
     private static final double WALK_SPEED = 2.0;
     private static final ItemStack LEAD = new ItemStack(Items.LEAD);
+    static final String CRANK_HARNESS_TEXT = "Work Harness: right-click an animal, then the crank. No extra lead needed.";
+    static final String GIN_HARNESS_TEXT = "Work Harness: right-click the animal, then the hub. Normal output on both machines.";
+    static final String GIN_YOKE_TEXT = "Draft Yoke: select animal, then Gin. Worker RPM and stress multiply by 1.15.";
 
     private static Selection floor(SceneBuildingUtil util, BlockPos hub, int edge) {
         return util.select().fromTo(0, hub.getY() - 1, 0, edge, hub.getY() - 1, edge)
@@ -83,7 +87,7 @@ public class HorseCrankBaseScene {
     }
 
     private static double incomingAngle(double phase,int slot,int selectionTicks) {
-        // The existing team continues moving while the new animal's lead is selected.
+        // The existing team continues moving while equipment selects the next animal.
         double step=net.steampn.createhorsepower.blocks.crank.WorkerOrbitMovement.angularDeltaPerTick(WALK_SPEED,GIN_RADIUS,1);
         return phase+step*selectionTicks+slot*AnimalPonderMotion.QUARTER_TURN;
     }
@@ -125,10 +129,10 @@ public class HorseCrankBaseScene {
         });
     }
 
-    private static void preview(CreateSceneBuilder scene, BlockPos hub, int slot, ElementLink<EntityElement> worker) {
+    private static void preview(CreateSceneBuilder scene, BlockPos hub, int slot, ElementLink<EntityElement> worker, AttachmentMode mode) {
         scene.world().modifyBlockEntity(hub, HorseCrankTileEntity.class, be -> {
-            if (worker == null) PonderSweepPreview.set(be, slot, null);
-            else scene.getScene().runWith(worker, element -> element.ifPresent(entity -> PonderSweepPreview.set(be, slot, (Mob)entity)));
+            if (worker == null) PonderSweepPreview.set(be, slot, null, mode);
+            else scene.getScene().runWith(worker, element -> element.ifPresent(entity -> PonderSweepPreview.set(be, slot, (Mob)entity, mode)));
         });
     }
 
@@ -193,7 +197,7 @@ public class HorseCrankBaseScene {
         scene.idle(30);
         var knot = leadKnot(scene,hub);
         leash(scene,horse,knot);
-        preview(scene,hub,0,horse);
+        preview(scene,hub,0,horse,AttachmentMode.VANILLA_LEASH);
         occupied(scene,hub,true,true);
         workers.add(new AnimalPonderMotion.Sweep(horse,0));
         scene.world().setKineticSpeed(machine,5);
@@ -203,31 +207,35 @@ public class HorseCrankBaseScene {
 
         double incoming1=incomingAngle(phase,1,36);
         var cow = animal(scene,EntityType.COW,hub,GIN_RADIUS,incoming1,Variant.CHESTNUT);
-        controls(scene,AnimalPonderMotion.position(hub,GIN_RADIUS,incoming1).add(0,1.25,0),LEAD,30);
-        phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,36);
+        controls(scene,AnimalPonderMotion.position(hub,GIN_RADIUS,incoming1).add(0,1.25,0),new ItemStack(BlockRegister.HARNESS.get()),30);
+        sidebar(scene,95,GIN_HARNESS_TEXT);
+        phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,12);
+        evidence(scene,"horse_gin_harness_selection");
+        phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,24);
         controls(scene,hubTop,new ItemStack(BlockRegister.HARNESS.get()),40);
-        sidebar(scene,95,"Work Harness: the selection lead drops; machine tether, normal output on both machines.");
-        preview(scene,hub,1,cow);
+        preview(scene,hub,1,cow,AttachmentMode.HARNESS);
         workers.add(new AnimalPonderMotion.Sweep(cow,1));
         scene.world().setKineticSpeed(machine,3);
         phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,105);
 
         double incoming2=incomingAngle(phase,2,36);
         var horse2 = animal(scene,EntityType.HORSE,hub,GIN_RADIUS,incoming2,Variant.BLACK);
-        controls(scene,AnimalPonderMotion.position(hub,GIN_RADIUS,incoming2).add(0,1.25,0),LEAD,30);
-        phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,36);
+        controls(scene,AnimalPonderMotion.position(hub,GIN_RADIUS,incoming2).add(0,1.25,0),new ItemStack(BlockRegister.YOKE.get()),30);
+        sidebar(scene,95,GIN_YOKE_TEXT);
+        phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,12);
+        evidence(scene,"horse_gin_yoke_selection");
+        phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,24);
         controls(scene,hubTop,new ItemStack(BlockRegister.YOKE.get()),40);
-        sidebar(scene,95,"Gin-only Draft Yoke: the lead drops; that worker's base RPM and stress are multiplied by 1.15.");
-        preview(scene,hub,2,horse2);
+        preview(scene,hub,2,horse2,AttachmentMode.YOKE);
         workers.add(new AnimalPonderMotion.Sweep(horse2,2));
         phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,105);
 
         double incoming3=incomingAngle(phase,3,36);
         var cow2 = animal(scene,EntityType.COW,hub,GIN_RADIUS,incoming3,Variant.CHESTNUT);
-        controls(scene,AnimalPonderMotion.position(hub,GIN_RADIUS,incoming3).add(0,1.25,0),LEAD,30);
+        controls(scene,AnimalPonderMotion.position(hub,GIN_RADIUS,incoming3).add(0,1.25,0),new ItemStack(BlockRegister.HARNESS.get()),30);
         phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,36);
         controls(scene,hubTop,new ItemStack(BlockRegister.HARNESS.get()),40);
-        preview(scene,hub,3,cow2);
+        preview(scene,hub,3,cow2,AttachmentMode.HARNESS);
         workers.add(new AnimalPonderMotion.Sweep(cow2,3));
         sidebar(scene,100,"Up to four evenly spaced workers. The slowest active RPM governs speed; stress capacity adds.");
         scene.effects().rotationSpeedIndicator(hub.below());
@@ -287,7 +295,7 @@ public class HorseCrankBaseScene {
 
         scene.overlay().showControls(hubTop,Pointing.RIGHT,50).rightClick();
         sidebar(scene,90,"Empty-hand right-click releases the nearest worker and returns its attachment. Others keep working.");
-        preview(scene,hub,3,null);
+        preview(scene,hub,3,null,AttachmentMode.VANILLA_LEASH);
         scene.world().modifyEntity(cow2,Entity::discard);
         workers.remove(3);
         phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,100);
@@ -295,7 +303,7 @@ public class HorseCrankBaseScene {
         phase = AnimalPonderMotion.walk(scene,workers,hub,GIN_RADIUS,phase,WALK_SPEED,28);
         sidebar(scene,80,"Release all workers or break the hub. Foundation and output shaft stay in place.");
         for (var sweep : List.copyOf(workers)) {
-            preview(scene,hub,sweep.slot(),null);
+            preview(scene,hub,sweep.slot(),null,AttachmentMode.VANILLA_LEASH);
             scene.world().modifyEntity(sweep.animal(),Entity::discard);
         }
         scene.world().modifyEntity(knot,Entity::discard);
@@ -320,6 +328,7 @@ public class HorseCrankBaseScene {
         Selection transmission = output(scene,util,hub,7);
         Selection machine = util.select().position(hub).add(transmission.copy());
         scene.world().setBlock(hub,BlockRegister.HORSE_CRANK.getDefaultState(),false);
+        scene.world().modifyBlockEntity(hub,HorseCrankTileEntity.class,PonderSweepPreview::clear);
         scene.world().showSection(util.select().position(hub),Direction.DOWN);
         scene.idle(15);
         caption(scene,60,hubTop,"A Horse Crank is driven by one eligible animal.");
@@ -355,11 +364,14 @@ public class HorseCrankBaseScene {
         scene.world().setKineticSpeed(machine,0);
         scene.idle(10);
         var cow = animal(scene,EntityType.COW,hub,CRANK_RADIUS,phase,Variant.CHESTNUT);
-        controls(scene,hubTop,LEAD,55);
-        sidebar(scene,85,"Other configured animals work too. Each has its own RPM, stress and movement profile.");
-        scene.idle(20);
-        var cowKnot = leadKnot(scene,hub);
-        leash(scene,cow,cowKnot);
+        controls(scene,AnimalPonderMotion.position(hub,CRANK_RADIUS,phase).add(0,1.25,0),
+                new ItemStack(BlockRegister.HARNESS.get()),30);
+        sidebar(scene,85,CRANK_HARNESS_TEXT);
+        scene.idle(12);
+        evidence(scene,"horse_crank_harness_selection");
+        controls(scene,hubTop,new ItemStack(BlockRegister.HARNESS.get()),40);
+        scene.idle(23);
+        preview(scene,hub,0,cow,AttachmentMode.HARNESS);
         occupied(scene,hub,true,false);
         scene.world().setKineticSpeed(machine,3);
         List<AnimalPonderMotion.Sweep> worker = List.of(new AnimalPonderMotion.Sweep(cow,0));

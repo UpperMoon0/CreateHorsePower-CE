@@ -100,13 +100,19 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
             f"Ponder schematic footprint does not match {name}")
 
     assert "net/steampn/createhorsepower/blocks/crank/AnimalPowerDisplay.class" in names
-    for cls in ("AttachmentItem", "AttachmentItemTooltip"):
+    for cls in ("AttachmentItem", "AttachmentItemTooltip", "AttachmentSelection"):
         assert f"net/steampn/createhorsepower/content/attachment/{cls}.class" in names
     for locale in ("en_us", "en_ud"):
         translations = json.loads(jar.read(f"{assets}lang/{locale}.json"))
         assert all(f"tooltip.createhorsepower.attachment.{key}" in translations
                    for key in ("harness.default", "yoke.default", "lead_worker", "click_hub",
-                               "work_tether", "detach", "datapack"))
+                               "work_tether", "detach", "datapack", "selected_worker", "selection_cancelled",
+                               "selection_invalid", "selection_unavailable", "selection_too_far", "select_first", "wrong_machine"))
+        assert translations["createhorsepower.ponder.horse_crank.text_5"].startswith("Work Harness: right-click")
+        assert translations["createhorsepower.ponder.horse_gin.text_7"].startswith("Work Harness: right-click")
+        assert translations["createhorsepower.ponder.horse_gin.text_8"].startswith("Draft Yoke: select") and "%" not in translations["createhorsepower.ponder.horse_gin.text_8"]
+    assert "net/steampn/createhorsepower/client/attachment/GinLeadAnchor.class" in names
+    assert "net/steampn/createhorsepower/blocks/crank/GinAttachmentAppearance.class" in names
 
 
 
@@ -142,6 +148,13 @@ def verify(path: Path, platform: str) -> dict:
         crank_package = crank_config["package"].replace(".", "/")
         for mixin in required_crank_mixins:
             assert f"{crank_package}/{mixin}.class" in files, f"{path}: missing required crank mixin {mixin}"
+        assert crank_config.get("client")==["GinLeadRenderMixin"], f"{path}: Gin lead hook must be client-only"
+        lead_hook = f"{crank_package}/GinLeadRenderMixin.class"
+        assert lead_hook in files
+        if platform == "forge":
+            hook_bytecode = jar.read(lead_hook)
+            assert all(name in hook_bytecode for name in (b"renderLeash", b"m_115461_", b"getRopeHoldPosition", b"m_7398_")), (
+                f"{path}: missing dual Forge development/production leash hook mappings")
         if platform == "forge":
             metadata = tomllib.loads(jar.read("META-INF/mods.toml").decode())
             manifest = jar.read("META-INF/MANIFEST.MF").decode().replace("\r\n ", "")

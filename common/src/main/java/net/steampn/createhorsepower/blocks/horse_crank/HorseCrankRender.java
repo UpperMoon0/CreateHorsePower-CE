@@ -14,6 +14,7 @@ import net.createmod.catnip.render.SuperByteBuffer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.world.level.block.state.BlockState;
 import net.steampn.createhorsepower.utils.CHPBlockPartials;
+import net.steampn.createhorsepower.blocks.crank.GinAttachmentAppearance;
 
 public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileEntity> {
     public HorseCrankRender(BlockEntityRendererProvider.Context context) {
@@ -26,10 +27,33 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
         // The output spindle alone uses kinetic RPM (or its Flywheel visual).
         super.renderSafe(be, ticks, pose, buffers, light, overlay);
         net.steampn.createhorsepower.client.ponders.PonderPlaybackProbe.spindleRendered(be);
-        if (!be.isGin()) return;
         var model = new Assembly(pose, buffers.getBuffer(RenderType.solid()), be.getBlockState(), light);
         var origin = Vec3.atBottomCenterOf(be.getBlockPos());
         var preview = net.steampn.createhorsepower.client.ponders.PonderSweepPreview.get(be);
+        if (!be.isGin()) {
+            var worker = preview == null ? be.sweepWorker(0) : preview.worker(0);
+            var mode = preview == null ? be.sweepAttachmentMode(0) : preview.mode(0);
+            if (worker != null && worker.getLeashHolder() == null) {
+                var appearance = GinAttachmentAppearance.of(mode);
+                if (appearance.leatherTraces() > 0) {
+                    // Fixed crank housing to worker's shoulders, with no fake vanilla knot.
+                    Vec3 relative = worker.getPosition(ticks).subtract(origin);
+                    double bearing = Math.atan2(relative.z, relative.x);
+                    Vec3 local = relative.yRot((float) bearing);
+                    double shoulder = 16 * (local.y + worker.getBbHeight() * .78);
+                    pose.pushPose();
+                    pose.translate(.5, 0, .5);
+                    pose.mulPose(Axis.YP.rotation((float) -bearing));
+                    if (appearance.leatherTraces() == 2) {
+                        for (int side : new int[]{-1, 1}) model.trace(5, 7, side,
+                                local.x*16, shoulder, local.z*16+side*worker.getBbWidth()*6, appearance.traceWidth());
+                    } else model.trace(5, 7, 0, local.x*16, shoulder, local.z*16, appearance.traceWidth());
+                    pose.popPose();
+                    net.steampn.createhorsepower.client.ponders.PonderPlaybackProbe.crankHarnessRendered(be, worker, appearance);
+                }
+            }
+            return;
+        }
         double angle = preview == null ? be.sweepAngle(ticks) : preview.angle(be, ticks);
         pose.pushPose();
         pose.translate(.5, 0, .5);
@@ -48,13 +72,22 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
             model.sweep(radius);
             var worker = preview == null ? be.sweepWorker(i) : preview.worker(i);
             if (worker != null) {
+                var mode = preview == null ? be.sweepAttachmentMode(i) : preview.mode(i);
+                var appearance = GinAttachmentAppearance.of(mode);
                 var local = worker.getPosition(ticks).subtract(origin).yRot((float) (angle + i * Math.PI / 2));
                 double shoulder = 16 * (local.y + worker.getBbHeight() * .78);
-                model.part(YOKE, radius, 47, 0);
-                for (int side : new int[]{-1, 1}) {
-                    model.trace(radius, side * 7, local.x * 16, shoulder,
-                            local.z * 16 + side * worker.getBbWidth() * 6);
+                // Vanilla lead uses the actual native rope renderer with its endpoint
+                // redirected to this arm. Do not draw a duplicate trace or crossbar.
+                if (appearance.rigidYoke()) model.part(YOKE, radius, 47, 0);
+                if (appearance.leatherTraces() == 2) {
+                    for (int side : new int[]{-1, 1}) {
+                        model.trace(radius, appearance.rigidYoke() ? 45 : 47, side * (appearance.rigidYoke() ? 7 : 2),
+                                local.x * 16, shoulder, local.z * 16 + side * worker.getBbWidth() * 6, appearance.traceWidth());
+                    }
+                } else if (appearance.leatherTraces() == 1) {
+                    model.trace(radius, 47, 0, local.x * 16, shoulder, local.z * 16, appearance.traceWidth());
                 }
+                net.steampn.createhorsepower.client.ponders.PonderPlaybackProbe.ginEquipmentRendered(be, i, appearance);
             }
             pose.mulPose(Axis.YP.rotationDegrees(-90));
         }
@@ -93,13 +126,14 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
             pose.popPose();
         }
 
-        void trace(int x, int z, double endX, double endY, double endZ) {
-            double dx = endX - x, dz = endZ - z, dy = endY - 45;
+        void trace(int x, int y, int z, double endX, double endY, double endZ, float width) {
+            double dx = endX - x, dz = endZ - z, dy = endY - y;
             double horizontal = Math.hypot(dx, dz);
             pose.pushPose();
-            pose.translate(x / 16d, 45 / 16d, z / 16d);
+            pose.translate(x / 16d, y / 16d, z / 16d);
             pose.mulPose(Axis.YP.rotation((float) -Math.atan2(dz, dx)));
             pose.mulPose(Axis.ZP.rotation((float) Math.atan2(dy, horizontal)));
+            pose.scale(1, width, width);
             span(STRAPS, (int) Math.round(Math.hypot(horizontal, dy)), 0, 0);
             pose.popPose();
         }

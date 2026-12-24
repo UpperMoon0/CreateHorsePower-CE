@@ -49,6 +49,11 @@ public final class HorsePowerGameTests {
     private HorsePowerGameTests() {}
 
 
+    @GameTest(template = "kinetic_network", batch = "chp_direct_equipment", timeoutTicks = 100)
+    public static void directEquipmentSelection(GameTestHelper helper) {
+        AttachmentSelectionScenario.run(helper, helper.makeMockSurvivalPlayer(), helper.makeMockSurvivalPlayer());
+    }
+
     @GameTest(template = "kinetic_network", batch = "chp_dirt_track", timeoutTicks = 240)
     public static void crankCrossesPathEdgeWithOneCow(GameTestHelper helper) {
         CrankLeashScenario.dirtTrack(helper, helper.makeMockPlayer());

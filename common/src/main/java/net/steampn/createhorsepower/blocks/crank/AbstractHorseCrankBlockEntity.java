@@ -64,6 +64,7 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
     private final int[] clientIds = new int[4];
 
     public boolean sweepMoving(int slot) { return arms[slot].isWorking(); }
+    public net.steampn.createhorsepower.content.attachment.AttachmentMode sweepAttachmentMode(int slot) { return arms[slot].attachmentMode(); }
 
     public net.minecraft.world.entity.Mob sweepWorker(int slot) {
         if (level == null || arms[slot].getWorkerUuid() == null) return null;
@@ -103,7 +104,8 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public GinHitboxes.Geometry ginGeometry() {
         int radius = Math.round(16 * sweepRadius()), yokes = 0;
-        for (int i = 0; i < 4; i++) if (physicalSweepWorker(i) != null) yokes |= 1 << i;
+        for (int i = 0; i < 4; i++) if (physicalSweepWorker(i) != null
+                && GinAttachmentAppearance.of(sweepAttachmentMode(i)).rigidYoke()) yokes |= 1 << i;
         double angle = sweepAngle(1);
         if (cachedGinGeometry == null || radius != cachedGinRadius || yokes != cachedGinYokes
                 || Double.compare(angle, cachedGinAngle) != 0) {
@@ -201,12 +203,11 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public void writeArms(net.minecraft.nbt.CompoundTag tag, boolean packet) {
         if (packet) {
-            if (isGin()) {
-                tag.putFloat("SweepRadius", sweepRadius());
-                for (int i = 0; i < arms.length; i++) {
-                    var mob = arms[i].getLoadedWorkerForDiagnostics();
-                    if (mob != null) tag.putInt("SweepEntity" + i, mob.getId());
-                }
+            if (isGin()) tag.putFloat("SweepRadius", sweepRadius());
+            // Both machine types need the resolved worker ID for visible equipment.
+            for (int i = 0; i < arms.length; i++) {
+                var mob = arms[i].getLoadedWorkerForDiagnostics();
+                if (mob != null) tag.putInt("SweepEntity" + i, mob.getId());
             }
             tag.putFloat("PowerOutput", getGeneratedSpeed());
             tag.putFloat("PowerCapacity", totalCapacity());
@@ -227,10 +228,8 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
 
     public void readArms(net.minecraft.nbt.CompoundTag tag, boolean packet) {
         if (packet) {
-            if (isGin()) {
-                if (tag.contains("SweepRadius")) syncedRadius = tag.getFloat("SweepRadius");
-                for (int i = 0; i < arms.length; i++) clientIds[i] = tag.getInt("SweepEntity" + i);
-            }
+            if (isGin() && tag.contains("SweepRadius")) syncedRadius = tag.getFloat("SweepRadius");
+            for (int i = 0; i < arms.length; i++) clientIds[i] = tag.getInt("SweepEntity" + i);
             syncedOutput = tag.getFloat("PowerOutput");
             syncedCapacity = tag.getFloat("PowerCapacity");
             clientStatus = tag.getString("PowerStatus");

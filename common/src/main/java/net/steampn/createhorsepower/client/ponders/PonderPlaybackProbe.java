@@ -14,6 +14,7 @@ import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.phys.Vec3;
 import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
+import net.steampn.createhorsepower.blocks.crank.GinAttachmentAppearance;
 import net.steampn.createhorsepower.registry.BlockRegister;
 
 import java.util.HashMap;
@@ -26,6 +27,7 @@ import java.util.UUID;
 public final class PonderPlaybackProbe {
     private static final boolean ENABLED = Boolean.parseBoolean(System.getenv("CHP_PONDER_PLAYBACK"));
     private static final boolean AUTOMATED = Boolean.parseBoolean(System.getenv("CHP_PONDER_AUTOMATED"));
+    private static final boolean CRANK_ONLY = Boolean.parseBoolean(System.getenv("CHP_PONDER_CRANK_ONLY"));
     private static int sceneIndex, elapsed, renderedFrames;
     private static int isolatedInputs;
     private static String lastIsolatedInput;
@@ -38,7 +40,8 @@ public final class PonderPlaybackProbe {
     private static final Set<String> stoppedTypes = new HashSet<>();
     private static final Set<String> screenshots = new HashSet<>();
     private static final Set<String> readyStages = new HashSet<>();
-    private static int maxGinWorkers;
+    private static int maxGinWorkers, leadArmSamples, crankLeadSamples, crankHarnessSamples;
+    private static final Map<Integer,GinAttachmentAppearance> renderedEquipment = new HashMap<>();
     private static boolean ginStopped, ginResumed, ginRelease, ginRedstoneStopped, ginRedstoneResumed;
     private static record GaitSample(int tick, Vec3 location, float phase, float left, float right, SpindleFrame spindle) {}
     private PonderPlaybackProbe() {}
@@ -54,6 +57,41 @@ public final class PonderPlaybackProbe {
         spindleFrame=new SpindleFrame(scene.getCurrentTime(),hub.getSpeed(),Math.atan2(vector.z(),vector.x()));
     }
 
+    public static void crankLeadRendered(AbstractHorseCrankBlockEntity crank, Mob worker, Vec3 nativeEndpoint) {
+        if (!ENABLED || !AUTOMATED || screen == null || sceneIndex != 0 || crank.getLevel() != screen.getActiveScene().getWorld()) return;
+        if (!(worker instanceof Horse) || nativeEndpoint.distanceTo(Vec3.atBottomCenterOf(crank.getBlockPos()))>2)
+            throw new IllegalStateException("Crank's native lead endpoint was not preserved");
+        crankLeadSamples++;
+    }
+
+    public static void crankHarnessRendered(AbstractHorseCrankBlockEntity crank, Mob worker, GinAttachmentAppearance appearance) {
+        if (!ENABLED || !AUTOMATED || screen == null || sceneIndex != 0 || crank.getLevel() != screen.getActiveScene().getWorld()) return;
+        if (!(worker instanceof Cow) || appearance!=GinAttachmentAppearance.HARNESS || worker.getLeashHolder()!=null)
+            throw new IllegalStateException("Crank custom harness is not distinct from vanilla lead");
+        crankHarnessSamples++;
+    }
+
+    public static void ginLeadRendered(AbstractHorseCrankBlockEntity hub, Mob worker, int slot, Vec3 tip, double angle) {
+        if (!ENABLED || !AUTOMATED || screen == null || sceneIndex != 1 || hub.getLevel() != screen.getActiveScene().getWorld()) return;
+        Vec3 offset = tip.subtract(Vec3.atBottomCenterOf(hub.getBlockPos()));
+        double radial = Math.round(hub.sweepRadius()*16)/16.0;
+        double direction = angle + slot*Math.PI/2;
+        if (worker.getLeashHolder() == null || Math.abs(offset.y - 47.0/16)>1e-6
+                || Math.abs(offset.x-radial*Math.cos(direction))>1e-6 || Math.abs(offset.z-radial*Math.sin(direction))>1e-6)
+            throw new IllegalStateException("Vanilla Gin lead endpoint does not match real rendered sweep");
+        leadArmSamples++;
+    }
+
+    public static void ginEquipmentRendered(AbstractHorseCrankBlockEntity hub, int slot, GinAttachmentAppearance appearance) {
+        if (!ENABLED || !AUTOMATED || screen == null || sceneIndex != 1 || hub.getLevel() != screen.getActiveScene().getWorld()) return;
+        renderedEquipment.put(slot, appearance);
+    }
+
+    private static void requireCaption(String key, String expected) {
+        String actual = net.minecraft.network.chat.Component.translatable("createhorsepower.ponder."+key).getString();
+        if (!expected.equals(actual) || !expected.equals(String.format(java.util.Locale.ROOT, actual))) throw new IllegalStateException("Stale or invalid localized Ponder caption "+key+": "+actual);
+    }
+
     /** Story marks the representative frame interval after an instruction/overlay settles. */
     static void stageReady(PonderScene current,String... stage) {
         if (ENABLED && AUTOMATED && screen!=null && current==screen.getActiveScene())
@@ -66,6 +104,9 @@ public final class PonderPlaybackProbe {
         if (!AUTOMATED) return;
         var client = Minecraft.getInstance();
         var scene = screen.getActiveScene();
+        capture(client,"horse_crank_harness_selection");
+        capture(client,"horse_gin_harness_selection");
+        capture(client,"horse_gin_yoke_selection");
         scene.forEachWorldEntity(Mob.class, mob -> observeGait(client, scene, mob));
         if (sceneIndex == 0) {
             if (walkingSamples.getOrDefault("horse",0) >= 6) {
@@ -187,6 +228,11 @@ public final class PonderPlaybackProbe {
 
     private static void capture(Minecraft client,String name) {
         if (!readyStages.contains(name) || !screenshots.add(name)) return;
+        switch (name) {
+            case "horse_crank_harness_selection" -> requireCaption("horse_crank.text_5", HorseCrankBaseScene.CRANK_HARNESS_TEXT);
+            case "horse_gin_harness_selection" -> requireCaption("horse_gin.text_7", HorseCrankBaseScene.GIN_HARNESS_TEXT);
+            case "horse_gin_yoke_selection" -> requireCaption("horse_gin.text_8", HorseCrankBaseScene.GIN_YOKE_TEXT);
+        }
         var output=client.gameDirectory.toPath().resolve("chp-ponder-evidence");
         try {
             java.nio.file.Files.createDirectories(output);
@@ -217,7 +263,7 @@ public final class PonderPlaybackProbe {
     }
 
     public static void tick() {
-        if (!ENABLED || sceneIndex >= 2) return;
+        if (!ENABLED || sceneIndex >= (CRANK_ONLY ? 1 : 2)) return;
         Minecraft client = Minecraft.getInstance();
         if (AUTOMATED && !client.gameDirectory.toPath().resolve(".chp-isolated-ponder-probe").toFile().isFile()) {
             throw new IllegalStateException("Automated Ponder probe requires a dedicated isolated run directory");
@@ -230,7 +276,7 @@ public final class PonderPlaybackProbe {
             if (!PonderIndex.getSceneAccess().doScenesExistForId(component)) throw new IllegalStateException("Unregistered Ponder component " + component);
             if (PonderIndex.streamPlugins().noneMatch(plugin -> plugin instanceof HorseCrankPonderPlugin)) throw new IllegalStateException("Horse Power Ponder plugin not registered");
             screen=PonderUI.of(component);
-            elapsed=renderedFrames=maxGinWorkers=isolatedInputs=0;
+            elapsed=renderedFrames=maxGinWorkers=isolatedInputs=leadArmSamples=crankLeadSamples=crankHarnessSamples=0; renderedEquipment.clear();
             lastIsolatedInput=null;
             ginStopped=ginResumed=ginRelease=ginRedstoneStopped=ginRedstoneResumed=false;
             samples.clear();walkingSamples.clear();directionSamples.clear();spindleFrame=null;stoppedTypes.clear();screenshots.clear();readyStages.clear();
@@ -249,9 +295,20 @@ public final class PonderPlaybackProbe {
             if (directionSamples.getOrDefault("horse",0)<6 || directionSamples.getOrDefault("cow",0)<6)
                 throw new IllegalStateException("Actual rendered spindle direction must agree with both walking animal types: "+directionSamples);
             LogUtils.getLogger().info("CHP_PONDER_DIRECTION_PASS {} samples={}",component,directionSamples);
-            if (sceneIndex==0 && !stoppedTypes.contains("cow")) throw new IllegalStateException("Crank stopped gait was not rendered");
+            if (sceneIndex==0) {
+                if (!stoppedTypes.contains("cow") || crankLeadSamples<6 || crankHarnessSamples<6)
+                    throw new IllegalStateException("Crank stopped gait or attachment missing: lead="+crankLeadSamples+", harness="+crankHarnessSamples);
+                LogUtils.getLogger().info("CHP_PONDER_CRANK_ATTACHMENT_PASS leadSamples={} harnessSamples={}",crankLeadSamples,crankHarnessSamples);
+            }
             if (sceneIndex==1 && (maxGinWorkers!=4 || !ginStopped || !ginResumed || !ginRelease || !ginRedstoneStopped || !ginRedstoneResumed)) {
                 throw new IllegalStateException("Gin did not render four aligned workers, stop/resume and individual release");
+            }
+            if (sceneIndex==1) {
+                if (leadArmSamples<6 || renderedEquipment.get(0)!=GinAttachmentAppearance.LEAD
+                        || renderedEquipment.get(1)!=GinAttachmentAppearance.HARNESS || renderedEquipment.get(2)!=GinAttachmentAppearance.YOKE
+                        || renderedEquipment.get(3)!=GinAttachmentAppearance.HARNESS)
+                    throw new IllegalStateException("Missing actual distinct Gin attachment rendering or redirected vanilla rope: "+renderedEquipment+", samples="+leadArmSamples);
+                LogUtils.getLogger().info("CHP_PONDER_ATTACHMENT_PASS leadArmSamples={} modes={}",leadArmSamples,renderedEquipment);
             }
             LogUtils.getLogger().info("CHP_PONDER_GAIT_PASS {} horse={} cow={} stopped={} team={} stop={} resume={} release={} redstoneStop={} redstoneResume={}",
                     component,walkingSamples.get("horse"),walkingSamples.get("cow"),stoppedTypes,maxGinWorkers,ginStopped,ginResumed,ginRelease,ginRedstoneStopped,ginRedstoneResumed);
@@ -260,8 +317,9 @@ public final class PonderPlaybackProbe {
         client.setScreen(null);
         screen=null;
         sceneIndex++;
-        if (sceneIndex==2) {
-            LogUtils.getLogger().info("CHP_PONDER_PLAYBACK_SUITE_PASS");
+        if (sceneIndex==2 || (CRANK_ONLY && sceneIndex==1)) {
+            if (CRANK_ONLY) LogUtils.getLogger().info("CHP_PONDER_CRANK_ONLY_PASS");
+            else LogUtils.getLogger().info("CHP_PONDER_PLAYBACK_SUITE_PASS");
             if (AUTOMATED) client.stop();
         }
     }

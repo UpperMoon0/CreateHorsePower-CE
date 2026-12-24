@@ -4,6 +4,7 @@ import net.createmod.ponder.api.level.PonderLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
+import net.steampn.createhorsepower.content.attachment.AttachmentMode;
 
 import java.lang.ref.WeakReference;
 import java.util.Map;
@@ -16,10 +17,10 @@ public final class PonderSweepPreview {
 
     public static void clear(AbstractHorseCrankBlockEntity hub) { PREVIEWS.remove(hub); }
 
-    static void set(AbstractHorseCrankBlockEntity hub, int slot, Mob animal) {
-        if (!(hub.getLevel() instanceof PonderLevel) || !hub.isGin()) throw new IllegalArgumentException("Ponder Gin required");
+    static void set(AbstractHorseCrankBlockEntity hub, int slot, Mob animal, AttachmentMode mode) {
+        if (!(hub.getLevel() instanceof PonderLevel) || (!hub.isGin() && slot != 0)) throw new IllegalArgumentException("Ponder machine slot required");
         if (animal != null && animal.level() != hub.getLevel()) throw new IllegalArgumentException("Foreign Ponder animal");
-        PREVIEWS.computeIfAbsent(hub, ignored -> new Preview()).set(slot, animal);
+        PREVIEWS.computeIfAbsent(hub, ignored -> new Preview()).set(slot, animal, mode);
     }
 
     public static Preview get(AbstractHorseCrankBlockEntity hub) {
@@ -30,7 +31,12 @@ public final class PonderSweepPreview {
         @SuppressWarnings("unchecked")
         private final WeakReference<Mob>[] slots = (WeakReference<Mob>[])new WeakReference<?>[4];
         private double lastAngle;
-        void set(int slot, Mob animal) { slots[slot] = animal == null ? null : new WeakReference<>(animal); }
+        private final AttachmentMode[] modes = new AttachmentMode[4];
+        void set(int slot, Mob animal, AttachmentMode mode) {
+            slots[slot] = animal == null ? null : new WeakReference<>(animal);
+            modes[slot] = animal == null ? null : java.util.Objects.requireNonNull(mode);
+        }
+        public AttachmentMode mode(int slot) { return modes[slot] == null ? AttachmentMode.VANILLA_LEASH : modes[slot]; }
         public Mob worker(int slot) {
             Mob mob = slots[slot] == null ? null : slots[slot].get();
             return mob != null && mob.isAlive() && mob.level() instanceof PonderLevel level

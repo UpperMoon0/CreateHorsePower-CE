@@ -17,6 +17,7 @@ def main() -> None:
     parser.add_argument("--project", choices=["forge-1.20.1", "neoforge-1.21.1"], required=True)
     parser.add_argument("--fixture", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--crank-only", action="store_true", help="Target Crank graphical regression without rerunning the unchanged Gin")
     args = parser.parse_args()
     if os.name == "nt":
         # A Windows service session can have no monitor even on a GPU-equipped
@@ -43,23 +44,35 @@ def main() -> None:
     print(f"Isolated Ponder client evidence: {work}", flush=True)
     os.environ["CHP_PONDER_PLAYBACK"] = "true"
     os.environ["CHP_PONDER_AUTOMATED"] = "true"
+    os.environ["CHP_PONDER_CRANK_ONLY"] = str(args.crank_only).lower()
     run([*gradle_launcher(root), f":{args.project}:runClient", f"-PchpPonderRunDir={work}",
          "--no-daemon", "--stacktrace", "--max-workers=2"], root, log, args.timeout)
     latest = (work / "logs/latest.log").read_text(encoding="utf-8", errors="replace")
-    for component in ("horse_crank", "horse_gin"):
+    for component in (("horse_crank",) if args.crank_only else ("horse_crank", "horse_gin")):
         if (f"CHP_PONDER_PLAYBACK_PASS createhorsepower:{component}" not in latest
                 or f"CHP_PONDER_GAIT_PASS createhorsepower:{component}" not in latest or f"CHP_PONDER_DIRECTION_PASS createhorsepower:{component}" not in latest):
             raise RuntimeError(f"Missing real playback and rendered gait evidence: {component}")
     for stage in (
         "horse_crank", "horse_crank_horse", "horse_crank_cow", "horse_crank_stopped",
+        "horse_crank_harness_selection", "horse_gin_harness_selection", "horse_gin_yoke_selection",
         "horse_gin", "horse_gin_foundation", "horse_gin_full_team", "horse_gin_stopped",
         "horse_gin_resumed", "horse_gin_redstone_stopped", "horse_gin_redstone_resumed", "horse_gin_released",
     ):
+        if args.crank_only and not stage.startswith("horse_crank"):
+            continue
         screenshot = work / "chp-ponder-evidence" / f"{stage}.png"
         if not screenshot.is_file() or screenshot.stat().st_size <= 100 or screenshot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
             raise RuntimeError(f"Missing or invalid framebuffer evidence: {stage}")
-    if "CHP_PONDER_PLAYBACK_SUITE_PASS" not in latest:
-        raise RuntimeError("Ponder suite did not finish")
+    if "CHP_PONDER_CRANK_ATTACHMENT_PASS" not in latest:
+        raise RuntimeError("Missing actual native Crank lead and custom harness evidence")
+    if args.crank_only:
+        if "CHP_PONDER_CRANK_ONLY_PASS" not in latest:
+            raise RuntimeError("Crank targeted Ponder did not finish")
+    else:
+        if "CHP_PONDER_ATTACHMENT_PASS" not in latest:
+            raise RuntimeError("Missing actual vanilla arm-rope and distinct attachment rendering evidence")
+        if "CHP_PONDER_PLAYBACK_SUITE_PASS" not in latest:
+            raise RuntimeError("Ponder suite did not finish")
     print(f"CHP_PONDER_CLIENT_ACCEPTANCE PASS {args.project}", flush=True)
 
 

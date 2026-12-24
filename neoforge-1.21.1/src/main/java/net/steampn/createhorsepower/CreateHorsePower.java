@@ -19,6 +19,9 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.steampn.createhorsepower.content.attachment.AttachmentProfileReloadListener;
+import net.steampn.createhorsepower.content.attachment.AttachmentSelection;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.minecraft.world.InteractionResult;
 import net.steampn.createhorsepower.content.stats.WorkerProfileReloadListener;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
@@ -131,7 +134,37 @@ public class CreateHorsePower {
     }
 
     @SubscribeEvent
+    public void onEquipmentInteract(PlayerInteractEvent.EntityInteract event) {
+        Mob mob = equipmentTarget(event.getTarget());
+        if (mob != null && AttachmentSelection.select(event.getEntity(), mob, event.getItemStack())) {
+            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide()));
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onEquipmentInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        Mob mob = equipmentTarget(event.getTarget());
+        if (mob != null && AttachmentSelection.select(event.getEntity(), mob, event.getItemStack())) {
+            event.setCancellationResult(InteractionResult.sidedSuccess(event.getLevel().isClientSide()));
+            event.setCanceled(true);
+        }
+    }
+
+    private static Mob equipmentTarget(net.minecraft.world.entity.Entity target) {
+        if (target instanceof Mob mob) return mob;
+        if (target instanceof net.neoforged.neoforge.entity.PartEntity<?> part && part.getParent() instanceof Mob parent
+                && net.steampn.createhorsepower.compat.CreateBionicsCompat.shouldRedirectPartLead(
+                        net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(parent.getType()).toString(), true, true)) {
+            return parent;
+        }
+        return null;
+    }
+
+
+    @SubscribeEvent
     public void onServerStopped(ServerStoppedEvent event) {
+        AttachmentSelection.clear();
         WorkerRecoveryQueue.clearTransientState();
         CHPDiagnostics.clearRuntimeState();
     }
