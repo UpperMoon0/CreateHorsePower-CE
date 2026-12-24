@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.steampn.createhorsepower.CreateHorsePower;
+import net.steampn.createhorsepower.blocks.crank.GinTooltip;
 import net.steampn.createhorsepower.blocks.horse_crank.HorseCrankBlock;
 import net.steampn.createhorsepower.blocks.horse_crank.HorseCrankTileEntity;
 import snownee.jade.api.BlockAccessor;
@@ -21,10 +22,14 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
     @Override
     public void appendServerData(CompoundTag data, BlockAccessor accessor) {
         if (!(accessor.getBlockEntity() instanceof HorseCrankTileEntity crank)) return;
+        if (crank.isGin()) {
+            data.put(GinTooltip.DATA_KEY, crank.ginTooltipSnapshot());
+            return;
+        }
         boolean hasWorker = accessor.getBlockState().getValue(HorseCrankBlock.HAS_WORKER);
         data.putBoolean("HasWorker", hasWorker);
         data.putString("ArmStatus", crank.workerDetails(false));
-        if (crank.isGin()) data.putString("Gin", crank.statusLine());
+
         data.putBoolean("StoppedRedstone", crank.isStoppedByRedstone());
         data.putBoolean("WorkerResolved", crank.isWorkerResolved());
         data.putBoolean("WorkerEligible", crank.isWorkerEligible());
@@ -34,6 +39,11 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
         data.putBoolean("ScriptVetoed", crank.isScriptVetoed());
         data.putBoolean("IsWorking", crank.isWorking());
         data.putString("WorkerName", crank.getCachedWorkerName());
+        if (hasWorker) {
+            data.putString("Attachment", crank.engine().attachmentMode().serializedName());
+            data.putFloat("AttachmentRpmMultiplier", crank.engine().attachmentRpmMultiplier());
+            data.putFloat("AttachmentStressMultiplier", crank.engine().attachmentStressMultiplier());
+        }
         data.putFloat("SpeedBonus", crank.getSpeedBonusPercent());
         data.putFloat("HealthBonus", crank.getHealthBonusPercent());
         data.putInt("Efficiency", (int) crank.getEfficiencyPercent());
@@ -45,10 +55,12 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
     @Override
     public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
         CompoundTag data = accessor.getServerData();
+        if (data.contains(GinTooltip.DATA_KEY)) {
+            GinTooltip.lines(data.getCompound(GinTooltip.DATA_KEY), accessor.showDetails(), true).forEach(tooltip::add);
+            return;
+        }
         if (!data.contains("HasWorker")) return;
-        if (data.contains("Gin")) tooltip.add(Component.literal(data.getString("Gin")));
         data.getString("ArmStatus").lines().forEach(line -> tooltip.add(Component.literal(line)));
-        if (data.contains("Gin")) return;
 
         boolean hasWorker = data.getBoolean("HasWorker");
         if (!hasWorker) {
@@ -75,8 +87,14 @@ public enum HorseCrankJadeProvider implements IBlockComponentProvider, IServerDa
         }
 
         String workerName = data.getString("WorkerName");
+        var attachmentBonus = GinTooltip.attachmentBonus(data);
         if (!workerName.isEmpty()) {
-            tooltip.add(Component.translatable("tooltip.createhorsepower.goggles.worker", workerName).withStyle(ChatFormatting.WHITE));
+            tooltip.add((attachmentBonus.isPresent()
+                    ? Component.translatable("tooltip.createhorsepower.goggles.worker_with_attachment", workerName, attachmentBonus.get())
+                    : Component.translatable("tooltip.createhorsepower.goggles.worker", workerName)).withStyle(ChatFormatting.WHITE));
+        } else {
+            attachmentBonus.ifPresent(attachment -> tooltip.add(
+                    Component.translatable("tooltip.createhorsepower.goggles.attachment", attachment).withStyle(ChatFormatting.GRAY)));
         }
 
         int eff = data.getInt("Efficiency");

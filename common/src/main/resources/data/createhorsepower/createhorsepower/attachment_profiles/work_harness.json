@@ -9,5 +9,6 @@
   ],
   "consume_on_attach": true,
   "drop_on_detach": true,
-  "output_multiplier": 1
+  "output_multiplier": 1,
+  "stress_multiplier": 1.1
 }

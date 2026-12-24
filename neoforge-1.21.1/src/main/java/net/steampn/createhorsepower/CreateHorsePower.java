@@ -19,6 +19,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.steampn.createhorsepower.content.attachment.AttachmentProfileReloadListener;
+import net.steampn.createhorsepower.content.attachment.AttachmentSelection;
 import net.steampn.createhorsepower.content.stats.WorkerProfileReloadListener;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
@@ -118,6 +119,7 @@ public class CreateHorsePower {
     public void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             WorkerRecoveryQueue.process(serverLevel);
+            net.steampn.createhorsepower.blocks.crank.GinNeighborRefreshData.process(serverLevel);
         }
     }
 
@@ -131,6 +133,7 @@ public class CreateHorsePower {
 
     @SubscribeEvent
     public void onServerStopped(ServerStoppedEvent event) {
+        AttachmentSelection.clear();
         WorkerRecoveryQueue.clearTransientState();
         CHPDiagnostics.clearRuntimeState();
     }

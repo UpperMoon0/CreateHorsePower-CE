@@ -1,0 +1,22 @@
+{
+  "work_ticks": 40,
+  "rest_ticks": 40,
+  "feed_ticks": 25,
+  "fatigue_start": 0.25,
+  "fatigue_min_stress": 0.5,
+  "min_health": 0.75,
+  "avoid_fire": true,
+  "require_dry": true,
+  "traits": [
+    {
+      "attribute": "minecraft:generic.max_health",
+      "reference": 11,
+      "rpm": 0.5,
+      "stress": 0.75,
+      "efficiency": 0.25,
+      "workload": 0.5,
+      "max": 2,
+      "required": true
+    }
+  ]
+}

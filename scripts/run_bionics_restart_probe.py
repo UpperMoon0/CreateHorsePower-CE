@@ -12,13 +12,11 @@ import sys
 import tempfile
 
 
-def properties(path: Path) -> dict[str, str]:
-    result = {}
-    for line in path.read_text(encoding="iso-8859-1").splitlines():
-        if line and not line.startswith(("#", "!")) and "=" in line:
-            key, value = line.split("=", 1)
-            result[key] = value
-    return result
+# The scripts may run as standalone entrypoints or be imported by tests.
+if __package__:
+    from .restart_properties import properties
+else:
+    from restart_properties import properties
 
 
 def run(command: list[str], root: Path, log: Path, timeout: int) -> None:
@@ -92,6 +90,12 @@ def main() -> None:
         result = properties(evidence)
         if result.get("status") != "PASS" or result.get("phase") != phase:
             raise RuntimeError(f"Real-mod {phase} probe failed: {result}; see {work}")
+        if (result.get("fixtureChunksReady") != "true"
+                or not 1 <= int(result.get("fixtureReadyTick", "0")) <= 300
+                or result.get("workerIndexed") != "true"):
+            raise RuntimeError(f"Native fixture or entity index was not ready: {result}")
+        if phase == "write" and int(result.get("initialPathBlocks", "0")) <= 0:
+            raise RuntimeError(f"Initial real walking path was not validated: {result}")
         if result.get("assembly") != "3":
             raise RuntimeError(f"Bionics assembly was not persisted: {result}")
         if int(result.get("tickDelta", "0")) < 40:

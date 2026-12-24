@@ -6,7 +6,7 @@ Welcome to the **Create Horse Power — Community Edition** framework documentat
 
 > **Loader availability**
 >
-> Core Horse Crank gameplay, tags, server configuration, Jade, commands,
+> Core Horse Crank and Horse Gin gameplay, tags, server configuration, Jade, commands,
 > diagnostics, durable leash recovery, visual-gait controls, and optional
 > TerraFirmaCraft defaults are supported on both NeoForge and Forge.
 >
@@ -38,11 +38,11 @@ For servers upgrading from v1.2.11 or earlier, the persisted `minimumCoverage = 
 
 ## Architecture Overview
 
-Create Horse Power CE turns the Horse Crank into a data-driven animal power framework.
+Create Horse Power CE turns the Horse Crank and Horse Gin into a data-driven animal power framework. The Gin combines up to four independent worker contributions through one controller; see the [machine guide](MACHINES.md) for shared radius, retention, trait, rest and per-slot policies.
 
 ```text
 Execution Lifecycle:
-  Leash Bound (#createhorsepower:attachment_items)
+  Attachment Selected (lead, harness, yoke or virtual tether)
         ↓
   Worker Resolution & Validation (Alive, Species, Baby rules, Tamed rules, Undead rules)
         ↓
@@ -63,7 +63,7 @@ Worker profiles and attachment profiles have loader-neutral datapack JSON surfac
 
 ## Datapack and config file paths by loader
 
-The two Minecraft versions use different tag-directory pluralization.
+The two Minecraft versions use different tag-directory pluralization. NeoForge Data Maps use the registered map's namespace, `createhorsepower`, not an arbitrary pack namespace; shared profile files may use any datapack namespace.
 
 | Resource | NeoForge | Forge |
 |---|---|---|
@@ -73,7 +73,8 @@ The two Minecraft versions use different tag-directory pluralization.
 | Data Maps directory | `data/<namespace>/data_maps/entity_type/`, `data/<namespace>/data_maps/block/` | _Not available_ |
 | Worker profiles | `data/<namespace>/createhorsepower/worker_profiles/` | same |
 | Attachment profiles | `data/<namespace>/createhorsepower/attachment_profiles/` | same |
-| Server config | `saves/<world>/serverconfig/createhorsepower-server.toml` | same |
+| Machine policies | `data/createhorsepower/createhorsepower/machines/` | same |
+| Server config | `<world>/serverconfig/createhorsepower-server.toml` (singleplayer: under `saves/`) | same |
 | KubeJS startup scripts | `kubejs/startup_scripts/` | `kubejs/startup_scripts/` |
 | KubeJS server scripts | `kubejs/server_scripts/` | `kubejs/server_scripts/` |
 
@@ -123,7 +124,7 @@ This shared JSON layer is the primary exact-profile/machine-override authoring s
 
 ### Worker Stats Data Map (`createhorsepower:worker_stats`)
 
-- **Path:** `data/<namespace>/data_maps/entity_type/worker_stats.json`
+- **Path:** `data/createhorsepower/data_maps/entity_type/worker_stats.json`
 - **Target registry:** `minecraft:entity_type`
 
 ```json
@@ -177,7 +178,7 @@ CE keeps its bundled worker defaults in shared code rather than publishing them 
 
 ### Path Stats Data Map (`createhorsepower:path_stats`)
 
-- **Path:** `data/<namespace>/data_maps/block/path_stats.json`
+- **Path:** `data/createhorsepower/data_maps/block/path_stats.json`
 - **Target registry:** `minecraft:block`
 
 ```json
@@ -185,7 +186,7 @@ CE keeps its bundled worker defaults in shared code rather than publishing them 
   "values": {
     "minecraft:stone_bricks": {
       "speed_multiplier": 1.25,
-      "stress_multiplier": older versions0
+      "stress_multiplier": 1.50
     },
     "minecraft:dirt": {
       "speed_multiplier": 0.70,
@@ -248,17 +249,23 @@ Attachment behavior can be defined on **both loaders** without Java under:
   "machines": ["createhorsepower:horse_crank"],
   "consume_on_attach": true,
   "drop_on_detach": true,
-  "output_multiplier": 1.0
+  "output_multiplier": 1.0,
+  "rpm_multiplier": 1.0,
+  "stress_multiplier": 1.1
 }
 ```
 
 `mode` accepts `vanilla_leash`, `harness`, `yoke`, or `virtual_tether`. CE provides leads, work harnesses and gin yokes. Packs can supply additional items for any backend.
 
+`output_multiplier` is the legacy shared default for both base RPM and base stress. Optional positive finite `rpm_multiplier` and `stress_multiplier` independently override their respective channel (they do not multiply the shared default again). Stock Work Harness uses 1.0 RPM and 1.10 stress; stock Draft Yoke uses the existing shared 1.15 on Gin only. Both effective factors and the attachment radius limit are captured on attach, saved/synced, and actual output bonuses appear in Jade. Older saves with only the shared field preserve both old values; reattach to apply newer profile rules. If a rule reload expands the shared Gin radius beyond a worker's captured attachment limit, the worker stays reserved but stops moving and contributing power until the radius is compatible again.
+
 Selectors are deterministic: exact `items` beat `item_tags`; within the same selector class, higher `priority` wins and ties are broken by profile ID. `workers`/`worker_tags` and `machines` are allowlists; an empty allowlist means unrestricted. Invalid profiles fail the datapack reload with the profile ID in the error.
+
+Optional `durability_work_ticks` is a nonnegative integer (default `0`, disabled). Positive values are valid only for consuming `harness` or `yoke` profiles. The captured work-tick budget charges one unit per successful active movement tick (not idle, redstone stopped, blocked, resting, unloaded or vetoed ticks). At the limit, the consumed equipment breaks without a drop, its worker detaches and normal AI is restored. Creative/unconsumed equipment does not wear or drop. The accumulated wear is saved with the worker and retained in the exact returned item stack (custom data/NBT), so detaching and reattaching does not reset wear; ordinary item damage and other data are preserved. Each new attachment captures its current configured budget. Built-in leads, harnesses and yokes remain non-durable by default.
 
 The existing `#createhorsepower:attachment_items` / `#createhorsepower:worker_leashes` path remains a compatibility fallback. Items that have no explicit profile but are in those tags use the legacy `vanilla_leash` backend, are not consumed, and retain the existing fence-knot behavior.
 
-For non-vanilla backends, the current Horse Crank interaction intentionally preserves the established worker-selection UX: the target mob is first leashed to the player, then use the configured attachment item on the Horse Crank. CHP releases that temporary selection leash and persists its own attachment ownership marker. Detach/orphan recovery only cleans the backend recorded by CHP; it does not remove unrelated current leashes.
+Built-in Work Harness and Draft Yoke support direct two-click selection: right-click the animal with the equipment, then the compatible machine. The original player-held-lead selection remains compatible with configured non-vanilla attachment items. CHP releases a temporary selection leash only when it is actually present and persists its own attachment ownership marker. Detach/orphan recovery only cleans the backend recorded by CHP; it does not remove unrelated current leashes.
 ### Entity Tags
 
 - `#createhorsepower:workers/small`
@@ -299,12 +306,12 @@ HorsePowerEvents.workerProfiles(event => {
 HorsePowerEvents.pathProfiles(event => {
     event.add('create:industrial_iron_block', {
         speedMultiplier: 1.30,
-        stressMultiplier: older versions5
+        stressMultiplier: 1.45
     })
 
     event.addTag('c:concrete', {
         speedMultiplier: 1.20,
-        stressMultiplier: older versions0
+        stressMultiplier: 1.20
     })
 })
 ```
@@ -318,7 +325,7 @@ Use `kubejs/server_scripts/horsepower.js`:
 
 ```javascript
 HorsePowerEvents.beforeAttach(event => {
-    if (event.worker.type === 'minecraft:wolf' && !event.player.isCreative()) {
+    if (event.worker.type === 'minecraft:wolf' && event.player != null && !event.player.isCreative()) {
         event.cancel()
     }
 })
@@ -338,14 +345,14 @@ HorsePowerEvents.workStopped(event => {
 })
 
 HorsePowerEvents.outputCalculated(event => {
-    if (event.level.dimension === 'minecraft:the_nether') {
+    if (String(event.level.dimension) === 'minecraft:the_nether') {
         event.setStressMultiplier(1.5)
     }
 })
 
 HorsePowerEvents.pathEvaluated(event => {
     if (event.invalidBlocks === 0) {
-        event.setSpeedMultiplier(event.speedMultiplier * older versions)
+        event.setSpeedMultiplier(event.speedMultiplier * 1.1)
     }
 })
 ```
@@ -419,7 +426,7 @@ These defaults are intended to make ordinary TFC walking rings work out of the b
 
 ## Server Configuration
 
-Located at `saves/<world>/serverconfig/createhorsepower-server.toml`. The schema is identical on both loaders.
+Located at `<world>/serverconfig/createhorsepower-server.toml` (singleplayer worlds are under `saves/`; dedicated servers use their selected world directory). The schema is identical on both loaders.
 
 ```toml
 # Legacy root keys (preserved for legacy-world compatibility)
@@ -438,7 +445,7 @@ mediumCreatures = ["minecraft:cow"]
 largeCreatures = ["minecraft:horse"]
 
 # Fresh configs intentionally leave these legacy path lists empty so bundled profiles apply.
-# Existing existing files are not reset; stored path entries remain explicit overrides.
+# Existing files are not reset; stored path entries remain explicit overrides.
 
 [balance]
     globalRpmMultiplier = 1.0
@@ -533,9 +540,9 @@ This ordering is intentional: pack/server data must be able to override CE defau
 
 These apply on both loaders.
 
-- **Engineer's Goggles:** worker name/status, path efficiency, individual bonuses, and redstone mode.
-- **Wrench:** sneak-use a Create wrench to cycle `HIGH_STOPS` → `HIGH_RUNS` → `IGNORE`.
-- **`/createhorsepower inspect`:** targeted crank state, mechanical RPM, visual gait blocks/second + radius, worker UUID/type, leash holder, attachment/AI marker state, and recovery anchor/chunk status when available.
+- **Engineer's Goggles / optional Jade:** worker and team status, path efficiency, output and redstone mode. Jade on either machine, and Gin goggles, display captured attachment bonuses. A correctly facing Create Display Link can read the machine's aggregated output and worker state.
+- **Wrench:** right-click with a Create wrench to cycle `HIGH_STOPS` → `HIGH_RUNS` → `IGNORE`.
+- **`/createhorsepower inspect`:** targeted crank or Gin controller state, mechanical RPM, visual gait blocks/second + radius, worker UUID/type, leash holder, attachment/AI marker state, and recovery anchor/chunk status when available.
 - **`/createhorsepower worker <entity_type>`:** query effective worker stats.
 - **`/createhorsepower path <block>`:** query effective path speed/stress multipliers.
 

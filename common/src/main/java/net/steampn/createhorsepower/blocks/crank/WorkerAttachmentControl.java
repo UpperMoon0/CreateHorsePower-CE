@@ -30,6 +30,9 @@ public final class WorkerAttachmentControl {
     private static final String CONSUMED_KEY = "Consumed";
     private static final String DROP_ON_DETACH_KEY = "DropOnDetach";
 
+    private static final String DURABILITY_KEY = "DurabilityWorkTicks";
+    private static final String EQUIPMENT_WEAR_KEY = "EquipmentWearTicks";
+
     public enum RecoveryResult {
         NONE,
         VALID,
@@ -87,6 +90,10 @@ public final class WorkerAttachmentControl {
             if (attachmentItemConsumed && !attachmentStack.isEmpty()
                     && mob.level() instanceof ServerLevel serverLevel) {
                 marker.put(ATTACHMENT_STACK_KEY, CHPApi.itemStacks().saveOne(attachmentStack, serverLevel));
+                if (profile.durabilityWorkTicks() > 0) {
+                    marker.putInt(DURABILITY_KEY, profile.durabilityWorkTicks());
+                    marker.putInt(EQUIPMENT_WEAR_KEY, CHPApi.itemStacks().attachmentWear(attachmentStack));
+                }
             }
         }
         mob.getPersistentData().put(MARKER_KEY, marker);
@@ -121,6 +128,34 @@ public final class WorkerAttachmentControl {
             return true;
         }
         return !isOwnedBy(mob, expectedCrankPos, expectedCrankUuid);
+    }
+
+    /**
+     * Charge one successfully completed server work tick to the consumed equipment.
+     * Returns true on break; the engine must then use its normal no-drop detach.
+     * The drop entitlement is revoked before reporting break, so recovery cannot
+     * resurrect exhausted equipment even if the engine is interrupted.
+     */
+    public static boolean wearAfterSuccessfulWork(Mob mob, BlockPos crankPos, UUID crankUuid) {
+        if (!(mob.level() instanceof ServerLevel) || !isOwnedBy(mob, crankPos, crankUuid)) return false;
+        CompoundTag marker = mob.getPersistentData().getCompound(MARKER_KEY);
+        if (!mob.level().dimension().location().toString().equals(marker.getString("CrankDimension"))) return false;
+        AttachmentMode mode = markerMode(mob);
+        if (mode != AttachmentMode.HARNESS && mode != AttachmentMode.YOKE) return false;
+        int durability = marker.getInt(DURABILITY_KEY);
+        if (durability <= 0 || !marker.getBoolean(CONSUMED_KEY)
+                || !marker.contains(ATTACHMENT_STACK_KEY, CompoundTag.TAG_COMPOUND)) return false;
+        int wear = Math.max(0, marker.getInt(EQUIPMENT_WEAR_KEY));
+        if (wear >= durability - 1) {
+            marker.putBoolean(CONSUMED_KEY, false);
+            marker.remove(ATTACHMENT_STACK_KEY);
+            marker.remove(ATTACHMENT_ITEM_KEY);
+            CHPDiagnostics.event("attachment_broken", mob.level(), crankPos, crankUuid, mob,
+                    "work_ticks=" + durability);
+            return true;
+        }
+        marker.putInt(EQUIPMENT_WEAR_KEY, wear + 1);
+        return false;
     }
 
     /** Clear an attachment marker only when both crank position and UUID match. */
@@ -342,6 +377,10 @@ public final class WorkerAttachmentControl {
             ItemStack restored = CHPApi.itemStacks().load(marker.getCompound(ATTACHMENT_STACK_KEY), serverLevel);
             if (!restored.isEmpty()) {
                 restored.setCount(1);
+                if (marker.contains(EQUIPMENT_WEAR_KEY)) {
+                    CHPApi.itemStacks().setAttachmentWear(restored,
+                            Math.max(0, marker.getInt(EQUIPMENT_WEAR_KEY)));
+                }
                 mob.spawnAtLocation(restored);
             }
             return;

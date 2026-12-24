@@ -17,5 +17,7 @@ public class HorsePowerJadePlugin implements IWailaPlugin {
     @Override
     public void registerClient(IWailaClientRegistration registration) {
         registration.registerBlockComponent(HorseCrankJadeProvider.INSTANCE, HorseCrankBlock.class);
+        registration.addRayTraceCallback((hit, current, original) ->
+                GinJadeTarget.normalize(hit, current, registration::blockAccessor));
     }
 }

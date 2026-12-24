@@ -222,11 +222,11 @@ public class WorkerResolver {
             return ResolvedWorker.INVALID;
         }
 
-        float baseRpm = stats.baseRpm();
-        float baseStress = stats.stressCapacity();
+        double baseRpm = stats.baseRpm();
+        double baseStress = stats.stressCapacity();
 
-        float speedBonus = 0.0f;
-        float healthBonus = 0.0f;
+        double speedBonus = 0;
+        double healthBonus = 0;
 
         if (CHPApi.config().enableIndividualAnimalStats()) {
             // Speed scaling -> RPM
@@ -235,7 +235,7 @@ public class WorkerResolver {
                 double baseSpeedRef = stats.speedReference();
                 double ratio = speed / baseSpeedRef;
                 double clamped = Mth.clamp(ratio, CHPApi.config().minSpeedScalingClamp(), CHPApi.config().maxSpeedScalingClamp());
-                speedBonus = (float) ((clamped - 1.0) * stats.speedScaling());
+                speedBonus = (clamped - 1.0) * stats.speedScaling();
                 baseRpm *= (1.0f + speedBonus);
             }
 
@@ -245,21 +245,29 @@ public class WorkerResolver {
                 double baseHealthRef = stats.healthReference();
                 double ratio = maxHealth / baseHealthRef;
                 double clamped = Mth.clamp(ratio, CHPApi.config().minHealthScalingClamp(), CHPApi.config().maxHealthScalingClamp());
-                healthBonus = (float) ((clamped - 1.0) * stats.healthScaling());
+                healthBonus = (clamped - 1.0) * stats.healthScaling();
                 baseStress *= (1.0f + healthBonus);
             }
         }
 
-        baseRpm *= (float) CHPApi.config().globalRpmMultiplier();
-        baseStress *= (float) CHPApi.config().globalStressMultiplier();
+        baseRpm *= CHPApi.config().globalRpmMultiplier();
+        baseStress *= CHPApi.config().globalStressMultiplier();
 
+        if (!representable(baseRpm) || !representable(baseStress)
+                || !representable(speedBonus * 100) || !representable(healthBonus * 100)) {
+            return new ResolvedWorker(stats, 0, 0, 0, 0, false, selected.source(), machineId, machineOverride);
+        }
         return new ResolvedWorker(
                 stats,
-                baseRpm,
-                baseStress,
-                speedBonus * 100.0f,
-                healthBonus * 100.0f,
+                (float) baseRpm,
+                (float) baseStress,
+                (float) (speedBonus * 100),
+                (float) (healthBonus * 100),
                 true, selected.source(), machineId, machineOverride
         );
+    }
+
+    private static boolean representable(double value) {
+        return Double.isFinite(value) && Math.abs(value) <= Float.MAX_VALUE;
     }
 }

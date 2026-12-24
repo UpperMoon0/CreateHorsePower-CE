@@ -50,6 +50,106 @@ import java.util.UUID;
 public final class HorsePowerGameTests {
     private HorsePowerGameTests() {}
 
+    @GameTest(template = "kinetic_network", batch = "chp_gin_radius_reload", timeoutTicks = 100)
+    public static void ginAttachmentRadiusReload(GameTestHelper helper) {
+        net.steampn.createhorsepower.blocks.crank.GinRadiusReloadScenario.run(helper);
+    }
+
+    @GameTest(template = "kinetic_network", batch = "chp_harness_bonus_crank", timeoutTicks = 120)
+    public static void harnessBoostsCrankStressOnly(GameTestHelper helper) {
+        HarnessBonusScenario.run(helper, helper.makeMockPlayer(GameType.SURVIVAL), false);
+    }
+
+    @GameTest(template = "kinetic_network", batch = "chp_harness_bonus_gin", timeoutTicks = 120)
+    public static void harnessBoostsGinStressOnly(GameTestHelper helper) {
+        HarnessBonusScenario.run(helper, helper.makeMockPlayer(GameType.SURVIVAL), true);
+    }
+
+    @GameTest(template = "kinetic_network", batch = "chp_direct_equipment", timeoutTicks = 100)
+    public static void directEquipmentSelection(GameTestHelper helper) {
+        AttachmentSelectionScenario.run(helper, helper.makeMockPlayer(GameType.SURVIVAL), helper.makeMockPlayer(GameType.SURVIVAL));
+    }
+
+    @GameTest(template = "kinetic_network", batch = "chp_rejected_equipment_selection", timeoutTicks = 100)
+    public static void repeatedRejectedEquipmentSelection(GameTestHelper helper) {
+        AttachmentSelectionScenario.repeatedRejected(helper, helper.makeMockPlayer(GameType.SURVIVAL), helper.makeMockPlayer(GameType.SURVIVAL));
+    }
+
+    @GameTest(template = "kinetic_network", batch = "chp_direct_equipment_protection", timeoutTicks = 100)
+    public static void directEquipmentHonorsNativeProtection(GameTestHelper helper) {
+        var player=helper.makeMockPlayer(GameType.SURVIVAL);
+        var guard=new EquipmentSelectionGuard(player);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(guard);
+        try {
+            AttachmentSelectionScenario.protectedSelection(helper,player,mode->guard.phase=mode,
+                    (actor,cow)->net.neoforged.neoforge.common.CommonHooks.onInteractEntityAt(actor,cow,
+                            net.minecraft.world.phys.Vec3.ZERO,net.minecraft.world.InteractionHand.MAIN_HAND));
+            helper.assertTrue(guard.generalLow==2 && guard.specificLow==2
+                            && guard.generalFinal==3 && guard.specificFinal==3,
+                    "Each native hook must post only one event, LOW denial must see uncancelled event, final listeners must see canceled events");
+            helper.succeed();
+        } finally {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(guard);
+        }
+    }
+
+    public static final class EquipmentSelectionGuard {
+        final net.minecraft.world.entity.player.Player player;
+        int phase, generalLow, specificLow, generalFinal, specificFinal;
+        EquipmentSelectionGuard(net.minecraft.world.entity.player.Player player) { this.player=player; }
+
+        @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.NORMAL)
+        public void earlyGeneral(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract e) {
+            if (e.getEntity()==player && phase==1) {
+                e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+                e.setCanceled(true);
+            }
+        }
+        @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOW)
+        public void lowGeneral(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract e) {
+            if (e.getEntity()!=player) return;
+            generalLow++;
+            if (phase==0) {
+                e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+                e.setCanceled(true);
+            }
+        }
+        @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST,receiveCanceled=true)
+        public void finalGeneral(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract e) {
+            if (e.getEntity()!=player) return;
+            generalFinal++;
+            if (phase==1 && e.isCanceled()) {
+                e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+            }
+        }
+
+        @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.NORMAL)
+        public void earlySpecific(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteractSpecific e) {
+            if (e.getEntity()==player && phase==1) {
+                e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+                e.setCanceled(true);
+            }
+        }
+        @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOW)
+        public void lowSpecific(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteractSpecific e) {
+            if (e.getEntity()!=player) return;
+            specificLow++;
+            if (phase==0) {
+                e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+                e.setCanceled(true);
+            }
+        }
+        @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST,receiveCanceled=true)
+        public void finalSpecific(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteractSpecific e) {
+            if (e.getEntity()!=player) return;
+            specificFinal++;
+            if (phase==1 && e.isCanceled()) {
+                e.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+            }
+        }
+
+    }
+
     @GameTest(template = "kinetic_network", batch = "chp_dirt_track", timeoutTicks = 240)
     public static void crankCrossesPathEdgeWithOneCow(GameTestHelper helper) {
         CrankLeashScenario.dirtTrack(helper, helper.makeMockPlayer(GameType.SURVIVAL));
@@ -679,6 +779,7 @@ public final class HorsePowerGameTests {
             AbstractHorseCrankBlockEntity crank = requireCrank(helper, localCrankPos);
             HorseCrankEngine engine = crank.engine();
             Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(6, 2, 4));
+            horse.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(helper.getLevel(), crank.getBlockPos()), false);
 
             WorkerStats fixtureStats = new WorkerStats(
                     16.0f, 32.0f, 2.5f,

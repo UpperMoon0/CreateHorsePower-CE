@@ -31,6 +31,10 @@ public class HorseCrankBlock extends AbstractHorseCrankBlock implements IBE<Hors
         super(properties);
     }
 
+    public HorseCrankBlock(Properties properties, boolean gin) {
+        super(properties, gin);
+    }
+
     @Override
     public boolean isPathfindable(BlockState state, BlockGetter getter, BlockPos pos, PathComputationType pathComputationType) {
         return false;
@@ -61,8 +65,9 @@ public class HorseCrankBlock extends AbstractHorseCrankBlock implements IBE<Hors
 
         if (!stack.isEmpty() && level.getBlockEntity(pos) instanceof net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity machine
                 && machine.tryFeed(stack, player)) return mapUse(HorseCrankInteractions.Outcome.SUCCESS);
-        if (stack.is(CHPTags.Items.ATTACHMENT_ITEMS) || AttachmentProfileRegistry.resolve(stack).isPresent()) {
-            return mapUse(HorseCrankInteractions.attachAt(level, pos, state, player, stack));
+        if (stack.is(CHPTags.Items.ATTACHMENT_ITEMS) || AttachmentProfileRegistry.resolve(stack).isPresent()
+                || net.steampn.createhorsepower.content.attachment.AttachmentSelection.isEquipment(stack)) {
+            return mapUse(HorseCrankInteractions.attachAt(level, pos, state, player, stack, hand));
         }
 
         if (stack.isEmpty() && HorseCrankInteractions.hasWorker(level, pos, state)) {

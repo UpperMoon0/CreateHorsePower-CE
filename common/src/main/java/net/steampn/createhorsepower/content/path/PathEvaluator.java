@@ -178,8 +178,8 @@ public class PathEvaluator {
         int validCount = 0;
         int invalidCount = 0;
 
-        float totalSpeedMultiplier = 0.0f;
-        float totalStressMultiplier = 0.0f;
+        double totalSpeedMultiplier = 0;
+        double totalStressMultiplier = 0;
         float minSpeedMultiplier = Float.MAX_VALUE;
         float minStressMultiplier = Float.MAX_VALUE;
 
@@ -247,18 +247,21 @@ public class PathEvaluator {
                 // Every track position contributes to output. Unrecognized or
                 // missing blocks contribute zero instead of receiving a second
                 // penalty or inheriting the average quality of recognized tiles.
-                finalSpeed = totalSpeedMultiplier / total;
-                finalStress = totalStressMultiplier / total;
+                finalSpeed = (float) (totalSpeedMultiplier / total);
+                finalStress = (float) (totalStressMultiplier / total);
             }
             default -> {
-                finalSpeed = totalSpeedMultiplier / validCount;
-                finalStress = totalStressMultiplier / validCount;
+                finalSpeed = (float) (totalSpeedMultiplier / validCount);
+                finalStress = (float) (totalStressMultiplier / validCount);
             }
         }
 
         finalStress = applyPathStressScalingPolicy(finalStress, enableStressScaling);
 
-        int efficiency = Math.round(finalSpeed * 100.0f);
+        if (!Float.isFinite(finalSpeed) || !Float.isFinite(finalStress) || finalSpeed < 0 || finalStress < 0) {
+            finalSpeed = finalStress = 0;
+        }
+        int efficiency = (int) Math.min(Integer.MAX_VALUE, Math.round((double) finalSpeed * 100));
         return new Result(true, finalSpeed, finalStress, validCount, invalidCount, total, efficiency);
     }
 

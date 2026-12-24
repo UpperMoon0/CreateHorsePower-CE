@@ -1,5 +1,6 @@
 package net.steampn.createhorsepower.compat.kubejs;
 
+import dev.latvian.mods.rhino.util.HideFromJS;
 import net.minecraft.resources.ResourceLocation;
 import net.steampn.createhorsepower.content.stats.WorkerStats;
 import net.steampn.createhorsepower.content.stats.WorkerStatsOverride;
@@ -18,7 +19,28 @@ public class WorkerProfilesKubeEvent extends PowerEvent {
             "healthScaling", "healthReference", "requiresTamed", "allowBaby"
     );
 
+    // Retain the two released Java method descriptors. Rhino must only rank
+    // the Object entry point, so these binary bridges are hidden from scripts.
+    @HideFromJS
     public void add(String entityId, Map<String, Object> properties) {
+        add(entityId, (Object) properties);
+    }
+
+    @HideFromJS
+    public void add(String entityId, WorkerStats stats) {
+        add(entityId, (Object) stats);
+    }
+
+    public void add(String entityId, Object profile) {
+        // Rhino versions disagree on Map-versus-record overload ranking. A single
+        // entry point keeps JavaScript object literals on the validated defaults path.
+        if (profile instanceof WorkerStats stats) {
+            KubeJSProfileRegistry.registerWorker(java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId)), stats);
+            return;
+        }
+        if (!(profile instanceof Map<?, ?> properties)) {
+            throw new IllegalArgumentException("worker profile must be an object or WorkerStats");
+        }
         rejectUnknownKeys(properties, PROFILE_KEYS, "worker profile");
         ResourceLocation id = java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId));
         WorkerStats.Builder builder = WorkerStats.builder();
@@ -116,7 +138,4 @@ public class WorkerProfilesKubeEvent extends PowerEvent {
         }
     }
 
-    public void add(String entityId, WorkerStats stats) {
-        KubeJSProfileRegistry.registerWorker(java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId)), stats);
-    }
 }

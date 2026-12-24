@@ -15,7 +15,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
 import net.steampn.createhorsepower.blocks.crank.HorseCrankAccess;
+import net.steampn.createhorsepower.blocks.crank.GinStructure;
+import net.steampn.createhorsepower.blocks.crank.HorseCrankEngine;
 import net.steampn.createhorsepower.blocks.crank.WorkerActivityControl;
 import net.steampn.createhorsepower.blocks.crank.WorkerAttachmentControl;
 import net.steampn.createhorsepower.content.path.PathEvaluator;
@@ -40,7 +43,7 @@ public final class CHPCommandHandlers {
 
     public static int inspectTargetCrank(CommandSourceStack source) {
         if (!(source.getEntity() instanceof ServerPlayer player)) {
-            source.sendFailure(Component.literal("This command must be executed by a player looking at a Horse Crank."));
+            source.sendFailure(Component.literal("This command must be executed by a player looking at a Horse Crank or Gin."));
             return 0;
         }
 
@@ -54,9 +57,12 @@ public final class CHPCommandHandlers {
             return 0;
         }
 
-        BlockPos pos = hit.getBlockPos();
-        if (!(player.level().getBlockEntity(pos) instanceof HorseCrankAccess crank)) {
-            source.sendFailure(Component.literal("Target block at " + pos.toShortString() + " is not a Horse Crank."));
+        BlockPos hitPos = hit.getBlockPos();
+        BlockPos owner = GinStructure.owner(player.level(), hitPos);
+        BlockPos pos = owner == null ? hitPos : owner;
+        if (!GinStructure.loaded(player.level(), pos)
+                || !(player.level().getBlockEntity(pos) instanceof HorseCrankAccess crank)) {
+            source.sendFailure(Component.literal("Target block at " + hitPos.toShortString() + " is not an animal power machine."));
             return 0;
         }
 
@@ -69,6 +75,26 @@ public final class CHPCommandHandlers {
                 .append(crank.getRedstoneMode().getDisplayName())
                 .append(" (Stopped: " + crank.isStoppedByRedstone() + ")"), false);
 
+        if (crank instanceof AbstractHorseCrankBlockEntity machine && machine.isGin()) {
+            source.sendSuccess(() -> Component.literal(String.format(java.util.Locale.ROOT,
+                    "Team output: %.2f RPM, %.2f SU | path efficiency %.1f%%",
+                    machine.getGeneratedSpeed(), machine.getMachineStress(),
+                    machine.getEfficiencyPercent())).withStyle(ChatFormatting.BLUE), false);
+            int slot = 0;
+            for (var arm : machine.diagnosticArms()) {
+                int number = ++slot;
+                if (arm.getWorkerUuid() == null) continue;
+                source.sendSuccess(() -> Component.literal("=== Sweep " + number + " ===").withStyle(ChatFormatting.GOLD), false);
+                inspectDrive(source, player, arm);
+            }
+            if (machine.occupied() == 0) source.sendSuccess(() -> Component.literal("No workers attached"), false);
+        } else {
+            inspectDrive(source, player, crank.engine());
+        }
+        return 1;
+    }
+
+    private static void inspectDrive(CommandSourceStack source, ServerPlayer player, HorseCrankEngine crank) {
         if (!crank.getCachedWorkerName().isEmpty()) {
             source.sendSuccess(() -> Component.literal("Worker: ").withStyle(ChatFormatting.YELLOW)
                     .append(Component.literal(crank.getCachedWorkerName()).withStyle(ChatFormatting.WHITE)), false);
@@ -84,8 +110,8 @@ public final class CHPCommandHandlers {
             source.sendSuccess(() -> Component.literal("Worker: None attached").withStyle(ChatFormatting.GRAY), false);
         }
 
-        source.sendSuccess(() -> Component.literal(pathSummary(crank.getEfficiencyPercent(), crank.hasValidWorkingBlocks(), crank.getInvalidBlockCount())).withStyle(ChatFormatting.GREEN), false);
-        source.sendSuccess(() -> Component.literal(String.format("Mechanical Output: %.2f RPM", crank.getGeneratedSpeed())).withStyle(ChatFormatting.BLUE), false);
+        source.sendSuccess(() -> Component.literal(pathSummary(crank.getEfficiencyPercent(), crank.hasValidWorkingBlocks, crank.getInvalidBlockCount())).withStyle(ChatFormatting.GREEN), false);
+        source.sendSuccess(() -> Component.literal(String.format("Mechanical Output: %.2f RPM", crank.generatedSpeed())).withStyle(ChatFormatting.BLUE), false);
         source.sendSuccess(() -> Component.literal(String.format("Visual Gait: %.2f blocks/s at radius %.2f",
                 crank.getVisualGroundSpeed(), crank.getWorkerRadius())).withStyle(ChatFormatting.AQUA), false);
 
@@ -99,7 +125,7 @@ public final class CHPCommandHandlers {
             String leash = holder == null ? "none"
                     : holder.getType().toString() + " @ " + holder.blockPosition().toShortString();
             source.sendSuccess(() -> Component.literal("Worker Type: " + workerType), false);
-            WorkerResolver.ResolvedWorker resolved = WorkerResolver.resolve(loadedWorker, crank.engine().machinePolicy().id().toString());
+            WorkerResolver.ResolvedWorker resolved = WorkerResolver.resolve(loadedWorker, crank.machinePolicy().id().toString());
             source.sendSuccess(() -> Component.literal("Profile Source: " + resolved.source()), false);
             source.sendSuccess(() -> Component.literal("Machine Override: " + resolved.machineOverrideApplied()
                     + " (" + resolved.machineId() + ")"), false);
@@ -113,7 +139,6 @@ public final class CHPCommandHandlers {
             }
         }
 
-        return 1;
     }
 
     public static int inspectWorker(CommandSourceStack source, EntityType<?> type, ResourceLocation id) {

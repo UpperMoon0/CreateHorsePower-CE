@@ -228,7 +228,10 @@ public final class WorkerOrbitMovement {
      */
     public static double angularDeltaPerTick(double groundSpeedBlocksPerSecond, double radius, double direction) {
         if (!Double.isFinite(groundSpeedBlocksPerSecond) || !Double.isFinite(radius) || radius <= 0.0D) return 0.0D;
-        return (groundSpeedBlocksPerSecond / radius) / 20.0D * Math.signum(direction);
+        // Create renders positive vertical shaft RPM as a positive Y-axis quaternion, which
+        // turns +X toward -Z. Our polar coordinates use x=cos(angle), z=sin(angle), so
+        // the mechanical sign and world polar-angle sign are opposites.
+        return -(groundSpeedBlocksPerSecond / radius) / 20.0D * Math.signum(direction);
     }
 
     public static double linearDistancePerTick(double radius, double angularDelta) {

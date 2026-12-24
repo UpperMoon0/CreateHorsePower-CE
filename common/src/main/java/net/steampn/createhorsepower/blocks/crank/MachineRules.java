@@ -12,13 +12,30 @@ import net.steampn.createhorsepower.platform.CHPApi;
 public record MachineRules(float radius, float speed, float torque, int slots, float health,
         boolean avoidFire, boolean dry, int shift, int rest, int feed, String food,
         float speedToStress, float healthToRpm, String comparator,
-        int minimum, float retention, java.util.List<Float> weights, java.util.List<Trait> traits, float coverage) {
+        int minimum, float retention, java.util.List<Float> weights, java.util.List<Trait> traits, float coverage,
+        float fatigueStart, float fatigueMinStress) {
+    /** Retains the previous public constructor; welfare stress reduction remains opt-in. */
+    public MachineRules(float radius, float speed, float torque, int slots, float health,
+            boolean avoidFire, boolean dry, int shift, int rest, int feed, String food,
+            float speedToStress, float healthToRpm, String comparator,
+            int minimum, float retention, java.util.List<Float> weights, java.util.List<Trait> traits, float coverage) {
+        this(radius, speed, torque, slots, health, avoidFire, dry, shift, rest, feed, food,
+                speedToStress, healthToRpm, comparator, minimum, retention, weights, traits, coverage,
+                0.5f, 1f);
+    }
+
     private static volatile Pair current = new Pair(parse(false, new JsonObject()), parse(true, new JsonObject()));
     private record Pair(MachineRules crank, MachineRules gin) {}
     public static MachineRules gin() { return current.gin; }
     public static MachineRules forMachine(boolean gin) { return gin ? current.gin : current.crank; }
 
-    public record Trait(ResourceLocation id, float reference, float rpm, float stress, float min, float max, boolean required) {
+    public record Trait(ResourceLocation id, float reference, float rpm, float stress, float efficiency, float workload,
+                        float min, float max, boolean required) {
+        /** Retains the previous public constructor; the new trait dimensions are neutral. */
+        public Trait(ResourceLocation id, float reference, float rpm, float stress, float min, float max, boolean required) {
+            this(id, reference, rpm, stress, 0f, 0f, min, max, required);
+        }
+
         float factor(double value, float slope) {
             if (!Double.isFinite(value)) return required ? 0 : 1;
             return (float) Math.max(min, Math.min(max, 1 + slope * (value / reference - 1)));
@@ -51,7 +68,8 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
             if (id == null || traits.size() >= 8) throw new IllegalArgumentException("Invalid attribute or too many traits");
             float min = number(t,"min",0.25f,0,1);
             traits.add(new Trait(id,number(t,"reference",1,0.00001f,1000000),
-                    number(t,"rpm",0,-8,8),number(t,"stress",0,-8,8),min,number(t,"max",2,1,8),
+                    number(t,"rpm",0,-8,8),number(t,"stress",0,-8,8),
+                    number(t,"efficiency",0,-8,8),number(t,"workload",0,-8,8),min,number(t,"max",2,1,8),
                     t.has("required") && t.get("required").getAsBoolean()));
         }
         return new MachineRules(gin ? number(data,"radius",4.5f,3,6) : 0,
@@ -63,7 +81,8 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
                 count(data,"feed_ticks",0,0,10000000), item, number(data,"speed_to_stress",0,-4,4),
                 number(data,"health_to_rpm",0,-4,4), mode,
                 count(data,"minimum",1,1,slots),number(data,"retention",1,0.01f,1),
-                java.util.List.copyOf(weights),java.util.List.copyOf(traits),number(data,"coverage",0,0,1));
+                java.util.List.copyOf(weights),java.util.List.copyOf(traits),number(data,"coverage",0,0,1),
+                number(data,"fatigue_start",0.5f,0,0.99f),number(data,"fatigue_min_stress",1,0.01f,1));
     }
 
     private static int count(JsonObject data, String key, int fallback, int min, int max) {
@@ -78,9 +97,25 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
         return f;
     }
 
+    enum WelfareReason {
+        NONE(""), LOW_HEALTH("low health"), BURNING("burning"), WET("in water");
+        final String description;
+        WelfareReason(String description) { this.description = description; }
+    }
+
+    WelfareReason welfare(Mob mob) {
+        return welfare(mob.getHealth(), mob.getMaxHealth(), mob.isOnFire(), mob.isInWater());
+    }
+
+    WelfareReason welfare(float current, float maximum, boolean burning, boolean wet) {
+        if (current < health * maximum) return WelfareReason.LOW_HEALTH;
+        if (avoidFire && burning) return WelfareReason.BURNING;
+        if (dry && wet) return WelfareReason.WET;
+        return WelfareReason.NONE;
+    }
+
     boolean safe(Mob mob) {
-        return (!avoidFire || !mob.isOnFire()) && (!dry || !mob.isInWater())
-                && mob.getHealth() >= health * mob.getMaxHealth();
+        return welfare(mob) == WelfareReason.NONE;
     }
 
     public static final class Loader extends SimpleJsonResourceReloadListener {

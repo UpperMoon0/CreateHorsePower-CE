@@ -49,4 +49,19 @@ public class WorkerOrbitMovementTest {
         assertEquals(groundSpeed / 20.0D, WorkerOrbitMovement.linearDistancePerTick(6.0D, largeDelta), 1.0e-12D);
     }
 
+    @Test
+    @DisplayName("World orbit follows Create positive-Y shaft rotation in both directions")
+    void orbitSignMatchesCreateYRotation() {
+        double positive = WorkerOrbitMovement.angularDeltaPerTick(2.0, 2.5, 5);
+        double negative = WorkerOrbitMovement.angularDeltaPerTick(2.0, 2.5, -5);
+        assertEquals(-0.04, positive, 1.e-12);
+        assertEquals(0.04, negative, 1.e-12);
+        assertEquals(0, WorkerOrbitMovement.angularDeltaPerTick(2.0, 2.5, 0), 1.e-12);
+        var positiveVector = new org.joml.Vector3f(1, 0, 0);
+        var negativeVector = new org.joml.Vector3f(1, 0, 0);
+        com.mojang.math.Axis.YP.rotation((float)-positive).transform(positiveVector);
+        com.mojang.math.Axis.YP.rotation((float)-negative).transform(negativeVector);
+        assertEquals(positive, Math.atan2(positiveVector.z(), positiveVector.x()), 1.e-6);
+        assertEquals(negative, Math.atan2(negativeVector.z(), negativeVector.x()), 1.e-6);
+    }
 }

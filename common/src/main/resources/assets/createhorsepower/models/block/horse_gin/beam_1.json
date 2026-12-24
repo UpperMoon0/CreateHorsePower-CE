@@ -19,8 +19,6 @@
       "faces": {
         "north": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90},
         "south": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90},
-        "west": {"texture": "#wood", "uv": [5, 5, 11, 11]},
-        "east": {"texture": "#wood", "uv": [5, 5, 11, 11]},
         "up": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90},
         "down": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90}
       }

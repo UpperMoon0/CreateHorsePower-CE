@@ -203,6 +203,8 @@ final class HorsePowerGameScenarios {
         AbstractHorseCrankBlockEntity blockEntity = requireCrank(helper, crankPos);
         HorseCrankEngine engine = blockEntity.engine();
         Horse horse = helper.spawn(EntityType.HORSE, crankPos.east(2));
+        horse.setLeashedTo(net.minecraft.world.entity.decoration.LeashFenceKnotEntity.getOrCreateKnot(
+                helper.getLevel(), blockEntity.getBlockPos()), false);
 
         WorkerStats stats = new WorkerStats(
                 16.0f, 32.0f, 2.5f,
@@ -653,9 +655,32 @@ final class HorsePowerGameScenarios {
         engine.attachWorker(horse, WorkerResolver.resolve(horse));
 
         // CHPUtils' fallback scan is capped at MAX_MOVEMENT_RADIUS + 4 (10
-        // blocks). Move the assigned worker well beyond it while keeping the
-        // same leash holder to reproduce the stale-knot failure mode.
-        horse.setPos(worldCrankPos.getX() + 20.5D, worldCrankPos.getY(), worldCrankPos.getZ() + 0.5D);
+        // blocks). This is an exact *loaded* UUID lookup regression, not the
+        // separate deferred-detach regression. GameTests have different chunk
+        // alignments and loading footprints on the two loaders: a fixed +20 X
+        // teleport can leave the body outside the server entity index.
+        // Choose an already entity-ticking, loaded destination past the entire
+        // bounded fallback box; do not force or promote any chunk.
+        int fallback = (int) Math.ceil(net.steampn.createhorsepower.content.stats.WorkerStats.MAX_MOVEMENT_RADIUS + 4);
+        BlockPos destination = null;
+        search:
+        for (int distance = fallback + 2; distance <= fallback + 12; distance++) {
+            for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                BlockPos candidate = worldCrankPos.relative(direction, distance);
+                if (level.getChunkSource().getChunkNow(candidate.getX() >> 4, candidate.getZ() >> 4) != null
+                        && level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(candidate))
+                        && level.isPositionEntityTicking(candidate)) {
+                    destination = candidate;
+                    break search;
+                }
+            }
+        }
+        helper.assertTrue(destination != null, "Pre-condition: no naturally loaded entity destination outside cleanup radius");
+        horse.setPos(destination.getX() + .5D, destination.getY(), destination.getZ() + .5D);
+        helper.assertTrue(level.getEntity(horse.getUUID()) == horse,
+                "Pre-condition: the far assigned worker remains in the authoritative server entity index");
+        helper.assertTrue(!horse.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(worldCrankPos).inflate(fallback)),
+                "Pre-condition: the indexed worker is outside the legacy fallback scan");
         helper.assertTrue(horse.isLeashed(), "Pre-condition: worker is still leashed to the crank knot");
         helper.assertTrue(horse.getLeashHolder() == knot, "Pre-condition: crank knot is the leash holder");
 
