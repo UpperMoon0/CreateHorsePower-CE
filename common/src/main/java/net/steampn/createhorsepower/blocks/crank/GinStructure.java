@@ -20,6 +20,7 @@ public final class GinStructure {
     private static final int UPDATE = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private record Removal(Level level, BlockPos owner) {}
     private static final ThreadLocal<Set<Removal>> REMOVING = ThreadLocal.withInitial(HashSet::new);
+    private static final ThreadLocal<Set<Removal>> FORMING = ThreadLocal.withInitial(HashSet::new);
     private GinStructure() {}
 
     public static List<BlockPos> parts(BlockPos hub) {
@@ -70,38 +71,66 @@ public final class GinStructure {
         return hub != null && loaded(level, hub) && isHub(level.getBlockState(hub)) ? hub : null;
     }
 
+    public static boolean hasUnloadedOwner(LevelReader level, BlockPos part, BlockState state) {
+        var owner = offsetOwner(part, state);
+        return owner != null && !loaded(level, owner);
+    }
+
     /** Strict placement: even replaceable plants, fluids or orphaned proxies are not vacant. */
     public static boolean canPlace(LevelReader level, BlockPos hub) {
+        if (level.isOutsideBuildHeight(hub) || !level.getWorldBorder().isWithinBounds(hub)) return false;
         for (BlockPos part : parts(hub))
-            if (!loaded(level, part) || !level.getBlockState(part).isAir()) return false;
+            if (!loaded(level, part) || !level.getWorldBorder().isWithinBounds(part)
+                    || !level.getBlockState(part).isAir()) return false;
+        return true;
+    }
+
+    /** Fresh placement respects every physical cell's vanilla protection. The loader
+     * then sees all nine snapshots in its native multi-place protection event. */
+    public static boolean canPlace(Level level, BlockPos hub, @Nullable net.minecraft.world.entity.player.Player player) {
+        if (!canPlace(level, hub)) return false;
+        if (player != null) {
+            if (!level.mayInteract(player, hub)) return false;
+            for (BlockPos part : parts(hub))
+                if (!level.mayInteract(player, part)) return false;
+        }
         return true;
     }
 
     /** Reconcile old single-block saves only after a read-only all-cell preflight. */
     public static String ensure(Level level, BlockPos hub) {
-        if (!loaded(level, hub) || !isHub(level.getBlockState(hub))) return UNAVAILABLE;
+        if (level.restoringBlockSnapshots || !loaded(level, hub) || !isHub(level.getBlockState(hub))) return UNAVAILABLE;
         List<BlockPos> missing = new ArrayList<>(8);
         for (BlockPos part : parts(hub)) {
             if (!loaded(level, part)) return UNAVAILABLE;
             BlockState state = level.getBlockState(part);
             if (owns(hub, part, state)) continue;
-            if (!state.isAir()) return OBSTRUCTED;
+            if (!state.isAir() || !level.getWorldBorder().isWithinBounds(part)) return OBSTRUCTED;
             missing.add(part);
         }
         if (level.isClientSide()) return missing.isEmpty() ? "" : UNAVAILABLE;
+        if (missing.isEmpty()) return "";
         List<BlockPos> created = new ArrayList<>(missing.size());
-        for (BlockPos part : missing) {
-            if (!level.getBlockState(part).isAir() || !level.setBlock(part,
-                    BlockRegister.GIN_STRUCTURE.get().defaultBlockState()
-                            .setValue(GinStructuralBlock.DX, part.getX() - hub.getX() + 1)
-                            .setValue(GinStructuralBlock.DZ, part.getZ() - hub.getZ() + 1), UPDATE)) {
-                cleanup(level, hub, created);
-                return OBSTRUCTED;
+        var key = new Removal(level, hub.immutable());
+        var active = FORMING.get();
+        if (!active.add(key)) return UNAVAILABLE;
+        try {
+            for (BlockPos part : missing) {
+                if (!level.getBlockState(part).isAir() || !level.setBlock(part,
+                        BlockRegister.GIN_STRUCTURE.get().defaultBlockState()
+                                .setValue(GinStructuralBlock.DX, part.getX() - hub.getX() + 1)
+                                .setValue(GinStructuralBlock.DZ, part.getZ() - hub.getZ() + 1), UPDATE)) {
+                    cleanup(level, hub, created);
+                    return OBSTRUCTED;
+                }
+                created.add(part);
             }
-            created.add(part);
+            if (!level.captureBlockSnapshots) GinNeighborRefresh.changed(level, hub, created);
+            return "";
+        } finally {
+            active.remove(key);
+            if (active.isEmpty()) FORMING.remove();
         }
-        GinNeighborRefresh.changed(level, hub, created);
-        return "";
     }
 
     static void cleanup(Level level, BlockPos hub) {
@@ -109,7 +138,7 @@ public final class GinStructure {
     }
 
     private static void cleanup(Level level, BlockPos hub, List<BlockPos> parts) {
-        if (level.isClientSide()) return;
+        if (level.isClientSide() || level.restoringBlockSnapshots) return;
         var key = new Removal(level, hub.immutable());
         var active = REMOVING.get();
         if (!active.add(key)) return;
@@ -119,7 +148,7 @@ public final class GinStructure {
                 if (loaded(level, part) && owns(hub, part, level.getBlockState(part))
                         && level.setBlock(part, Blocks.AIR.defaultBlockState(), UPDATE))
                     removed.add(part);
-            GinNeighborRefresh.changed(level, hub, removed);
+            if (!level.captureBlockSnapshots) GinNeighborRefresh.changed(level, hub, removed);
         } finally {
             active.remove(key);
             if (active.isEmpty()) REMOVING.remove();
@@ -127,7 +156,7 @@ public final class GinStructure {
     }
 
     static void removeHubFromPart(Level level, BlockPos part, BlockState oldState, boolean drop) {
-        if (level.isClientSide()) return;
+        if (level.isClientSide() || level.restoringBlockSnapshots) return;
         BlockPos expected = offsetOwner(part, oldState);
         if (expected == null) return;
         var key = new Removal(level, expected);
@@ -138,7 +167,16 @@ public final class GinStructure {
         boolean alreadyRemoved = !owns(expected, part, level.getBlockState(part));
         BlockPos hub = ownerFromState(level, part, oldState);
         if (hub != null) level.destroyBlock(hub, drop);
-        if (alreadyRemoved) GinNeighborRefresh.changed(level, expected, List.of(part));
+        if (alreadyRemoved && !level.captureBlockSnapshots) GinNeighborRefresh.changed(level, expected, List.of(part));
+    }
+
+    /** During loader snapshot capture onPlace is deferred. On commit it runs
+     * here, with every cell already present; no outside updates happen before approval. */
+    static void partPlaced(Level level, BlockPos part, BlockState state) {
+        if (level.isClientSide() || level.captureBlockSnapshots || level.restoringBlockSnapshots) return;
+        var hub = offsetOwner(part, state);
+        if (hub != null && !FORMING.get().contains(new Removal(level, hub)))
+            GinNeighborRefresh.changed(level, hub, List.of(part));
     }
 
     static void validatePart(Level level, BlockPos part, BlockState state) {

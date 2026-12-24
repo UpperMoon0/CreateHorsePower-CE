@@ -24,8 +24,7 @@ public final class GinReach {
         if(!level.hasChunkAt(pos))return null;
         return level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be && be.isGin() && !be.isRemoved()?be:null;
     }
-    private static boolean allowedItem(ServerPlayer player,InteractionHand hand,AbstractHorseCrankBlockEntity be){
-        var stack=player.getItemInHand(hand);
+    public static boolean isMachineInteraction(net.minecraft.world.item.ItemStack stack){
         if(stack.isEmpty()||AllItems.WRENCH.isIn(stack)||stack.is(CHPTags.Items.ATTACHMENT_ITEMS)
                 ||AttachmentProfileRegistry.resolve(stack).isPresent())return true;
         var rules=MachineRules.gin();
@@ -41,7 +40,7 @@ public final class GinReach {
         Vec3 offset=reported.subtract(center);
         if(!finite(reported)||Math.abs(offset.x)<1.0000001&&Math.abs(offset.y)<1.0000001&&Math.abs(offset.z)<1.0000001)return null;
         var be=owner(player,pos);
-        if(be==null||!allowedItem(player,hand,be))return null;
+        if(be==null||!isMachineInteraction(player.getItemInHand(hand)))return null;
         Vec3 eye=player.getEyePosition(),delta=reported.subtract(eye);
         double distance=delta.length();
         if(distance<1e-6||distance>reach+TICK_TOLERANCE)return null;
@@ -53,6 +52,34 @@ public final class GinReach {
         // validated part hit is normalized to the controller's accepted local hit.
         return new BlockHitResult(center,hit.getDirection(),pos,false);
     }
+    /** Invoked only after the loader has processed the original clicked proxy.
+     * The canonical master hit is passed through native useItemOn a second time,
+     * so claim and item-use rules apply to both physical cells. */
+    public static BlockHitResult canonicalProxyHit(ServerPlayer player,InteractionHand hand,BlockHitResult packet,double reach) {
+        var level = player.serverLevel();
+        BlockPos proxy = packet.getBlockPos();
+        BlockPos hub = GinStructure.owner(level, proxy);
+        if (hub == null || hub.equals(proxy) || !level.mayInteract(player, proxy) || !level.mayInteract(player, hub)
+                || owner(player,hub) == null || !isMachineInteraction(player.getItemInHand(hand))) return null;
+        Vec3 reported = packet.getLocation();
+        if (!finite(reported) || !insideCell(proxy, reported)) return null;
+        Vec3 eye = player.getEyePosition();
+        Vec3 delta = reported.subtract(eye);
+        double distance = delta.length();
+        if (distance < 1e-6 || distance > reach + TICK_TOLERANCE) return null;
+        Vec3 end = eye.add(delta.normalize().scale(Math.min(reach + TICK_TOLERANCE, distance + TICK_TOLERANCE)));
+        var hit = level.clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+        if (hit.getType() != HitResult.Type.BLOCK
+                || !hub.equals(GinStructure.owner(level, hit.getBlockPos())) || !insideCell(proxy, hit.getLocation())
+                || hit.getLocation().distanceToSqr(reported) > TICK_TOLERANCE * TICK_TOLERANCE) return null;
+        return new BlockHitResult(Vec3.atCenterOf(hub),hit.getDirection(),hub,false);
+    }
+
+    private static boolean insideCell(BlockPos cell, Vec3 point) {
+        Vec3 offset = point.subtract(Vec3.atCenterOf(cell));
+        return Math.abs(offset.x) <= .50001 && Math.abs(offset.y) <= .50001 && Math.abs(offset.z) <= .50001;
+    }
+
     /** Dig packets contain no hit point. Only the currently aimed, visible part qualifies. */
     public static boolean canBreakPart(ServerPlayer player,BlockPos pos,double reach){
         if(owner(player,pos)==null)return false;

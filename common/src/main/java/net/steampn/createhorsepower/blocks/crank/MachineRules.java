@@ -14,6 +14,16 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
         float speedToStress, float healthToRpm, String comparator,
         int minimum, float retention, java.util.List<Float> weights, java.util.List<Trait> traits, float coverage,
         float fatigueStart, float fatigueMinStress) {
+    /** Retains the previous public constructor; welfare stress reduction remains opt-in. */
+    public MachineRules(float radius, float speed, float torque, int slots, float health,
+            boolean avoidFire, boolean dry, int shift, int rest, int feed, String food,
+            float speedToStress, float healthToRpm, String comparator,
+            int minimum, float retention, java.util.List<Float> weights, java.util.List<Trait> traits, float coverage) {
+        this(radius, speed, torque, slots, health, avoidFire, dry, shift, rest, feed, food,
+                speedToStress, healthToRpm, comparator, minimum, retention, weights, traits, coverage,
+                0.5f, 1f);
+    }
+
     private static volatile Pair current = new Pair(parse(false, new JsonObject()), parse(true, new JsonObject()));
     private record Pair(MachineRules crank, MachineRules gin) {}
     public static MachineRules gin() { return current.gin; }
@@ -21,6 +31,11 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
 
     public record Trait(ResourceLocation id, float reference, float rpm, float stress, float efficiency, float workload,
                         float min, float max, boolean required) {
+        /** Retains the previous public constructor; the new trait dimensions are neutral. */
+        public Trait(ResourceLocation id, float reference, float rpm, float stress, float min, float max, boolean required) {
+            this(id, reference, rpm, stress, 0f, 0f, min, max, required);
+        }
+
         float factor(double value, float slope) {
             if (!Double.isFinite(value)) return required ? 0 : 1;
             return (float) Math.max(min, Math.min(max, 1 + slope * (value / reference - 1)));

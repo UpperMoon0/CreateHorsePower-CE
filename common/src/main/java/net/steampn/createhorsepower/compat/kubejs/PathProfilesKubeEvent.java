@@ -1,5 +1,6 @@
 package net.steampn.createhorsepower.compat.kubejs;
 
+import dev.latvian.mods.rhino.util.HideFromJS;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
@@ -9,6 +10,28 @@ import net.steampn.createhorsepower.content.stats.PathStats;
 import java.util.Map;
 
 public class PathProfilesKubeEvent extends PowerEvent {
+
+    // Preserve released compiled Java callers without restoring Rhino's
+    // ambiguous Map-versus-record overload ranking.
+    @HideFromJS
+    public void add(String blockId, Map<String, Object> properties) {
+        add(blockId, (Object) properties);
+    }
+
+    @HideFromJS
+    public void add(String blockId, PathStats stats) {
+        add(blockId, (Object) stats);
+    }
+
+    @HideFromJS
+    public void addTag(String tagId, Map<String, Object> properties) {
+        addTag(tagId, (Object) properties);
+    }
+
+    @HideFromJS
+    public void addTag(String tagId, PathStats stats) {
+        addTag(tagId, (Object) stats);
+    }
 
     public void add(String blockId, Object profile) {
         ResourceLocation id = java.util.Objects.requireNonNull(ResourceLocation.tryParse(blockId));

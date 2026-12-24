@@ -7,6 +7,7 @@ import com.tterrag.registrate.util.entry.BlockEntry;
 import net.minecraft.world.level.material.MapColor;
 import net.steampn.createhorsepower.CreateHorsePower;
 import net.steampn.createhorsepower.blocks.horse_crank.HorseCrankBlock;
+import net.steampn.createhorsepower.blocks.horse_crank.GinBlockItem;
 import net.steampn.createhorsepower.blocks.horse_crank.GinStructuralPlatformBlock;
 import net.steampn.createhorsepower.content.attachment.AttachmentItem;
 import net.steampn.createhorsepower.content.attachment.AttachmentItemTooltip;
@@ -20,7 +21,7 @@ public final class BlockRegister {
             .blockstate((c, p) -> p.simpleBlock(c.getEntry(), AssetLookup.partialBaseModel(c, p))).item().transform(customItemModel()).register();
     public static final BlockEntry<HorseCrankBlock> HORSE_GIN = REGISTRATE.block("horse_gin", properties -> new HorseCrankBlock(properties, true))
             .initialProperties(SharedProperties::stone).properties(p -> p.mapColor(MapColor.WOOD).dynamicShape().pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)).transform(pickaxeOnly())
-            .blockstate((c, p) -> p.simpleBlock(c.getEntry(), AssetLookup.partialBaseModel(c, p))).item().transform(customItemModel()).register();
+            .blockstate((c, p) -> p.simpleBlock(c.getEntry(), AssetLookup.partialBaseModel(c, p))).item(GinBlockItem::new).transform(customItemModel()).register();
     public static final BlockEntry<GinStructuralPlatformBlock> GIN_STRUCTURE = REGISTRATE
             .block("horse_gin_structure", GinStructuralPlatformBlock::new)
             .initialProperties(SharedProperties::stone)

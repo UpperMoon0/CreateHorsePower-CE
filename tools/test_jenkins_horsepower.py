@@ -10,6 +10,7 @@ from unittest.mock import patch
 import zipfile
 
 import jenkins_horsepower as ci
+from scripts.verify_compat_jar import verify_animal_power
 
 
 class HorsePowerCITests(unittest.TestCase):
@@ -75,11 +76,13 @@ class HorsePowerCITests(unittest.TestCase):
         # Stat/CRLF warnings must not produce false failures.
         tracked.write_text('{"id":"original"}\n', encoding="utf-8")
         with patch.object(ci, "gradle") as gradle, patch.object(ci, "semantic_game_test") as semantic, \
-             patch.object(ci, "welfare_game_test") as welfare, patch.object(ci, "script"):
+             patch.object(ci, "welfare_game_test") as welfare, patch.object(ci, "optional_integration") as optional:
             ci.build(target)
-            self.assertEqual(gradle.call_count, 3)
+            gradle.assert_called_once_with(f":{target}:runData")
             semantic.assert_called_once_with(target)
             welfare.assert_called_once_with(target)
+            self.assertEqual([call.args for call in optional.call_args_list],
+                             [(target, "dragn"), (target, "tiers")])
         tracked.write_text('{"id":"changed"}\n', encoding="utf-8")
         with patch.object(ci, "gradle") as gradle:
             with self.assertRaisesRegex(RuntimeError, "changed tracked"):
@@ -107,6 +110,10 @@ class HorsePowerCITests(unittest.TestCase):
 
         with patch.object(ci, "gradle", side_effect=fake_runtime):
             ci.semantic_game_test(target)
+        evidence = self.root / target / "run/logs/chp-acceptance"
+        saved = list(evidence.glob("semantic-*.log"))
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0].read_text(), log.read_text())
         startup = self.root / target / "run/kubejs/startup_scripts/chp_semantic.js"
         self.assertFalse(startup.exists())
         with patch.object(ci, "gradle"):
@@ -119,6 +126,52 @@ class HorsePowerCITests(unittest.TestCase):
                 ci.semantic_game_test(target)
             gradle.assert_not_called()
         self.assertEqual(startup.read_text(), "existing user script")
+
+    def test_welfare_and_addon_evidence_survives_later_game_tests(self):
+        target = ci.TARGETS[0]
+        run = self.root / target / "run/logs/latest.log"
+        run.parent.mkdir(parents=True)
+        def welfare_runtime(*args, env, **kwargs):
+            run.write_text("CHP_WELFARE_PASS " + env["CHP_WELFARE_RUN"])
+        with patch.object(ci, "gradle", side_effect=welfare_runtime):
+            ci.welfare_game_test(target)
+        evidence = run.parent / "chp-acceptance"
+        welfare = list(evidence.glob("welfare-*.log"))
+        self.assertEqual(len(welfare), 1)
+        saved_welfare = welfare[0].read_bytes()
+        run.write_text("subsequent native run")
+        self.assertEqual(welfare[0].read_bytes(), saved_welfare)
+        for addon in ("dragn", "tiers"):
+            with self.subTest(addon=addon):
+                log = self.root / target / f"build/{addon}-gametest/logs/latest.log"
+                log.parent.mkdir(parents=True)
+                log.write_text("stale")
+                with patch.object(ci, "gradle"), patch.object(ci, "script") as script:
+                    with self.assertRaisesRegex(RuntimeError, "fresh log"):
+                        ci.optional_integration(target, addon)
+                    script.assert_not_called()
+                self.assertEqual(list(evidence.glob(f"{addon}-*.log")), [])
+                def fresh_runtime(*args, **kwargs):
+                    log.write_text(f"{addon} current-run actual evidence")
+                with patch.object(ci, "gradle", side_effect=fresh_runtime), patch.object(ci, "script") as script:
+                    ci.optional_integration(target, addon)
+                    self.assertEqual(script.call_count, 2)
+                saved = list(evidence.glob(f"{addon}-*.log"))
+                self.assertEqual(len(saved), 1)
+                self.assertEqual(saved[0].read_bytes(), log.read_bytes())
+                log.write_text("later run")
+                self.assertNotEqual(saved[0].read_bytes(), log.read_bytes())
+
+    def test_release_verifier_rejects_welfare_fixture(self):
+        for platform in ("forge", "neoforge"):
+            with self.subTest(platform=platform):
+                path = self.root / f"{platform}.jar"
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("data/createhorsepower/createhorsepower/machines/horse_crank.json",
+                                     '{"work_ticks":40}')
+                with zipfile.ZipFile(path) as archive:
+                    with self.assertRaisesRegex(AssertionError, "welfare machine policy"):
+                        verify_animal_power(archive, platform)
 
     def test_package_never_checks_tag_uniqueness_in_ordinary_ci(self):
         # A published version may still be built for a documentation-only

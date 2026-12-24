@@ -1,6 +1,8 @@
 package net.steampn.createhorsepower.blocks.horse_crank;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.steampn.createhorsepower.blocks.crank.GinReach;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -18,7 +20,11 @@ public final class GinStructuralPlatformBlock extends GinStructuralBlock {
     public GinStructuralPlatformBlock(Properties properties) { super(properties); }
     @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         var hub = GinStructure.owner(level, pos);
-        return hub == null ? InteractionResult.PASS : BlockRegister.HORSE_GIN.get().use(level.getBlockState(hub), level, hub, player, hand, hit.withPosition(hub));
+        if (hub == null) return InteractionResult.PASS;
+        if (!GinReach.isMachineInteraction(player.getItemInHand(hand))) return InteractionResult.PASS;
+        if (player instanceof ServerPlayer) return InteractionResult.FAIL;
+        if (!level.mayInteract(player, hub)) return InteractionResult.FAIL;
+        return BlockRegister.HORSE_GIN.get().use(level.getBlockState(hub), level, hub, player, hand, hit.withPosition(hub));
     }
     @Override public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         creativeDestroy(level, pos, state, player);

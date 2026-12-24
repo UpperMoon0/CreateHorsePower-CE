@@ -2,6 +2,8 @@ package net.steampn.createhorsepower.blocks.horse_crank;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.steampn.createhorsepower.blocks.crank.GinReach;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -21,13 +23,18 @@ public final class GinStructuralPlatformBlock extends GinStructuralBlock {
     @Override protected MapCodec<? extends GinStructuralPlatformBlock> codec() { return CODEC; }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         var hub = GinStructure.owner(level, pos);
-        return hub == null ? ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
-                : BlockRegister.HORSE_GIN.get().useItemOn(stack, level.getBlockState(hub), level, hub, player, hand, hit.withPosition(hub));
+        if (hub == null) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if (!GinReach.isMachineInteraction(stack)) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        if (player instanceof ServerPlayer) return ItemInteractionResult.FAIL;
+        if (!level.mayInteract(player, hub)) return ItemInteractionResult.FAIL;
+        return BlockRegister.HORSE_GIN.get().useItemOn(stack, level.getBlockState(hub), level, hub, player, hand, hit.withPosition(hub));
     }
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         var hub = GinStructure.owner(level, pos);
-        return hub == null ? InteractionResult.PASS
-                : BlockRegister.HORSE_GIN.get().useWithoutItem(level.getBlockState(hub), level, hub, player, hit.withPosition(hub));
+        if (hub == null) return InteractionResult.PASS;
+        if (player instanceof ServerPlayer) return InteractionResult.FAIL;
+        if (!level.mayInteract(player, hub)) return InteractionResult.FAIL;
+        return BlockRegister.HORSE_GIN.get().useWithoutItem(level.getBlockState(hub), level, hub, player, hit.withPosition(hub));
     }
     @Override public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         creativeDestroy(level, pos, state, player);

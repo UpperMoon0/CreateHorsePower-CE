@@ -125,6 +125,111 @@ final class GinStructureScenarios {
         });
     }
 
+    static void protectedUse(GameTestHelper h, net.minecraft.server.level.ServerPlayer player, Runnable allowSecondAttempt) {
+        var level = h.getLevel();
+        BlockPos hub = h.absolutePos(CENTER);
+        for (int x=-3; x<=3; x++) for (int z=-3; z<=3; z++) h.setBlock(CENTER.offset(x,0,z), Blocks.AIR);
+        h.setBlock(CENTER, BlockRegister.HORSE_GIN.get());
+        var machine = HorsePowerGameScenarios.requireCrank(h, CENTER);
+        var mode = machine.getRedstoneMode();
+        var part = hub.east();
+        var wrench = new ItemStack(com.simibubi.create.AllItems.WRENCH.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND,wrench);
+        player.setPos(hub.getX()+3.5,hub.getY(),hub.getZ()+.5);
+        var target = new Vec3(hub.getX()+1.5,hub.getY()+.1,hub.getZ()+.5);
+        var physical = level.clip(new net.minecraft.world.level.ClipContext(player.getEyePosition(),target,
+                net.minecraft.world.level.ClipContext.Block.OUTLINE,net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+        h.assertTrue(physical.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK,
+                "Native ray must hit east physical base");
+        var hit = physical.withPosition(part);
+        h.assertTrue(net.steampn.createhorsepower.blocks.crank.GinReach.canonicalProxyHit(player, InteractionHand.MAIN_HAND, hit, 5) != null,
+                "Visible physical proxy must authorize exact master hit");
+        h.assertTrue(net.steampn.createhorsepower.blocks.crank.GinReach.canonicalProxyHit(player, InteractionHand.MAIN_HAND,
+                physical.withPosition(hub.west()),5)==null, "Different proxy coordinate must not authorize the hit");
+        var denied=player.gameMode.useItemOn(player,level,wrench,InteractionHand.MAIN_HAND,hit);
+        h.assertTrue(!denied.consumesAction() && machine.getRedstoneMode()==mode,
+                "Denied master right click modified the Gin through a proxy");
+        allowSecondAttempt.run();
+        var accepted=player.gameMode.useItemOn(player,level,wrench,InteractionHand.MAIN_HAND,hit);
+        h.assertTrue(accepted.consumesAction() && machine.getRedstoneMode()==mode.next(),
+                "Authorized proxy wrench must cycle actual master mode exactly once");
+        h.setBlock(CENTER,Blocks.AIR);
+    }
+
+    static void protectedBreak(GameTestHelper h, net.minecraft.server.level.ServerPlayer player, Runnable allowSecondAttempt) {
+        var level = h.getLevel();
+        BlockPos hub = h.absolutePos(CENTER);
+        for (int x=-2; x<=2; x++) for (int z=-2; z<=2; z++) h.setBlock(CENTER.offset(x,0,z), Blocks.AIR);
+        h.setBlock(CENTER, BlockRegister.HORSE_GIN.get());
+        assertFormed(h,hub);
+        var part = hub.offset(1,0,0);
+        var pickaxe = new ItemStack(net.minecraft.world.item.Items.IRON_PICKAXE);
+        player.setItemInHand(InteractionHand.MAIN_HAND,pickaxe);
+        player.setPos(hub.getX()+2.5,hub.getY()+.5,hub.getZ()+.5);
+        h.assertTrue(!player.gameMode.destroyBlock(part), "Denied master break succeeded through structural proxy");
+        assertFormed(h, hub);
+        h.assertTrue(drops(h, hub)==0 && pickaxe.getDamageValue()==0,
+                "Cancelled master break emitted loot or damaged tool");
+        allowSecondAttempt.run();
+        h.assertTrue(player.gameMode.destroyBlock(part), "Authorized native proxy break failed");
+        assertRemoved(h, hub);
+        h.assertTrue(drops(h, hub)==1 && pickaxe.getDamageValue()==1,
+                "Authorized structural break must yield one machine and debit one tool use");
+        clearDrops(h, hub);
+    }
+
+    static void protectedPlacement(GameTestHelper h, Player player, Runnable allowSecondAttempt) {
+        var level = h.getLevel();
+        BlockPos hub = h.absolutePos(CENTER);
+        for (int x=-2; x<=2; x++) for (int z=-2; z<=2; z++) {
+            h.setBlock(CENTER.offset(x,-1,z), Blocks.STONE);
+            h.setBlock(CENTER.offset(x,0,z), Blocks.AIR);
+        }
+        // Snow layers are a real replaceable root state, not just AIR.
+        h.setBlock(CENTER, Blocks.SNOW);
+        var item = new ItemStack(BlockRegister.HORSE_GIN.get(), 2);
+        player.setItemInHand(InteractionHand.MAIN_HAND, item);
+        var hit = new BlockHitResult(Vec3.atCenterOf(hub), Direction.UP, hub, false);
+        var result = item.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        h.assertTrue(!result.consumesAction() && item.getCount() == 2, "Cancelled native placement consumed the machine");
+        h.assertTrue(level.getBlockState(hub).is(Blocks.SNOW) && level.getBlockEntity(hub) == null,
+                "Cancelled placement failed to restore the replaceable root");
+        for (BlockPos part : GinStructure.parts(hub))
+            h.assertTrue(level.getBlockState(part).isAir(), "Cancelled placement leaked a structural proxy");
+        h.assertTrue(drops(h, hub) == 0, "Cancelled placement duplicated a Gin drop");
+        allowSecondAttempt.run();
+        result = item.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        h.assertTrue(result.consumesAction() && item.getCount() == 1, "Authorized native placement failed or miscounted items");
+        assertFormed(h, hub);
+        level.destroyBlock(hub, false);
+        assertRemoved(h, hub);
+    }
+
+    private static void assertTransformOwnership(GameTestHelper h, BlockPos hub) {
+        var level = h.getLevel();
+        for (BlockPos part : GinStructure.parts(hub)) {
+            var state = level.getBlockState(part);
+            int x = part.getX() - hub.getX();
+            int z = part.getZ() - hub.getZ();
+            for (var rotation : net.minecraft.world.level.block.Rotation.values()) {
+                var east = rotation.rotate(Direction.EAST);
+                var south = rotation.rotate(Direction.SOUTH);
+                var rotated = state.rotate(rotation);
+                h.assertTrue(rotated.getValue(GinStructuralBlock.DX) == 1 + x * east.getStepX() + z * south.getStepX()
+                                && rotated.getValue(GinStructuralBlock.DZ) == 1 + x * east.getStepZ() + z * south.getStepZ(),
+                        "Rotated schematic proxy must own its transformed hub: " + part + " " + rotation);
+            }
+            for (var mirror : net.minecraft.world.level.block.Mirror.values()) {
+                var east = mirror.mirror(Direction.EAST);
+                var south = mirror.mirror(Direction.SOUTH);
+                var mirrored = state.mirror(mirror);
+                h.assertTrue(mirrored.getValue(GinStructuralBlock.DX) == 1 + x * east.getStepX() + z * south.getStepX()
+                                && mirrored.getValue(GinStructuralBlock.DZ) == 1 + x * east.getStepZ() + z * south.getStepZ(),
+                        "Mirrored schematic proxy must own its transformed hub: " + part + " " + mirror);
+            }
+        }
+    }
+
     private static void assertFormed(GameTestHelper h, BlockPos hub) {
         var level = h.getLevel();
         h.assertTrue(level.getBlockState(hub).is(BlockRegister.HORSE_GIN.get())

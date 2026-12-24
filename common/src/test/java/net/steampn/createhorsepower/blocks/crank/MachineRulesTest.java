@@ -9,6 +9,19 @@ class MachineRulesTest {
         return MachineRules.parse(gin, JsonParser.parseString(json).getAsJsonObject());
     }
 
+    @Test void releasedRecordConstructorsKeepNewFactorsNeutral() {
+        var trait = new MachineRules.Trait(net.minecraft.resources.ResourceLocation.tryParse("test:power"),
+                10f, 0.5f, 1f, 0.25f, 2f, false);
+        assertEquals(0f, trait.efficiency());
+        assertEquals(0f, trait.workload());
+        var old = new MachineRules(0f, 1f, 1f, 1, 0f, false, false, 0, 1200, 0,
+                "minecraft:wheat", 0f, 0f, "efficiency", 1, 1f,
+                java.util.List.of(1f), java.util.List.of(trait), 0f);
+        assertEquals(0.5f, old.fatigueStart());
+        assertEquals(1f, old.fatigueMinStress());
+        assertEquals(java.util.List.of(trait), old.traits());
+    }
+
     @Test void defaultsAndOneWorkerInvariant() {
         var crank = rules(false, "{slots:4,weights:[2]}");
         assertEquals(1f, crank.weight(0, 0));

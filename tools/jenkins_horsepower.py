@@ -89,11 +89,37 @@ def build(target: str) -> None:
     optional_integration(target, "tiers")
 
 
+def log_digest(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def archive_verified_log(target: str, label: str, nonce: str, source: Path) -> None:
+    """Preserve distinct native evidence beneath the central CI artifact glob."""
+    evidence = ROOT / target / "run/logs/chp-acceptance"
+    evidence.mkdir(parents=True, exist_ok=True)
+    destination = evidence / f"{label}-{nonce}.log"
+    # A unique per-invocation name retains earlier evidence, never overwrites it.
+    with source.open("rb") as reader, destination.open("xb") as writer:
+        shutil.copyfileobj(reader, writer)
+    print(f"CHP_NATIVE_LOG {target} {label}: {destination.relative_to(ROOT)}",
+          flush=True)
+
+
 def optional_integration(target: str, addon: str) -> None:
     if addon not in {"dragn", "tiers"}:
         raise ValueError("Unknown optional integration")
+    nonce = uuid.uuid4().hex
+    log = ROOT / target / f"build/{addon}-gametest/logs/latest.log"
+    previous = log_digest(log)
     gradle(f":{target}:runGameTestServer", f"-P{addon}CompatibilityTest=true")
+    current = log_digest(log)
+    if current is None or current == previous:
+        raise RuntimeError(f"{target}: {addon} GameTest did not produce a fresh log")
     script("assert_optional_integration_gametests.py", "--project", target, "--addon", addon)
+    archive_verified_log(target, addon, nonce, log)
     script("run_restart_probe.py", "--project", target, "--icy", "false", "--addon", addon)
 
 
@@ -115,10 +141,11 @@ def semantic_game_test(target: str) -> None:
         env = dict(os.environ, CHP_KUBE_SEMANTIC="true", CHP_KUBE_SEMANTIC_RUN=nonce)
         gradle(f":{target}:build", f":{target}:runGameTestServer",
                "-PchpKubeRuntime=true", env=env)
-        log = (ROOT / target / "run/logs/latest.log").read_text(
-            encoding="utf-8", errors="replace")
-        if f"CHP_KUBE_SEMANTIC_PASS {nonce}" not in log:
+        log = ROOT / target / "run/logs/latest.log"
+        if f"CHP_KUBE_SEMANTIC_PASS {nonce}" not in log.read_text(
+                encoding="utf-8", errors="replace"):
             raise RuntimeError(f"{target}: semantic KubeJS GameTest did not execute successfully")
+        archive_verified_log(target, "semantic", nonce, log)
     finally:
         for path in owned:
             path.unlink(missing_ok=True)
@@ -128,9 +155,10 @@ def welfare_game_test(target: str) -> None:
     nonce = uuid.uuid4().hex
     gradle(f":{target}:runGameTestServer", "-PchpWelfareTest=true",
            env=dict(os.environ, CHP_WELFARE_RUN=nonce))
-    log = (ROOT / target / "run/logs/latest.log").read_text(encoding="utf-8", errors="replace")
-    if f"CHP_WELFARE_PASS {nonce}" not in log:
+    log = ROOT / target / "run/logs/latest.log"
+    if f"CHP_WELFARE_PASS {nonce}" not in log.read_text(encoding="utf-8", errors="replace"):
         raise RuntimeError(f"{target}: welfare GameTest did not execute successfully")
+    archive_verified_log(target, "welfare", nonce, log)
 
 
 def icy(target: str) -> None:

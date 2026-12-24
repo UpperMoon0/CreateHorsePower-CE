@@ -31,6 +31,16 @@ final class ScriptAndDisplayScenario {
             helper.succeed();
             return;
         }
+        assertBinaryBridge(helper, net.steampn.createhorsepower.compat.kubejs.WorkerProfilesKubeEvent.class,
+                "add", java.util.Map.class);
+        assertBinaryBridge(helper, net.steampn.createhorsepower.compat.kubejs.WorkerProfilesKubeEvent.class,
+                "add", net.steampn.createhorsepower.content.stats.WorkerStats.class);
+        for (String method : new String[]{"add", "addTag"}) {
+            assertBinaryBridge(helper, net.steampn.createhorsepower.compat.kubejs.PathProfilesKubeEvent.class,
+                    method, java.util.Map.class);
+            assertBinaryBridge(helper, net.steampn.createhorsepower.compat.kubejs.PathProfilesKubeEvent.class,
+                    method, net.steampn.createhorsepower.content.stats.PathStats.class);
+        }
         var workerProfile = KubeJSProfileRegistry.getWorker(EntityType.PARROT);
         helper.assertTrue(workerProfile.isPresent(), "Semantic startup fixture missing");
         helper.assertTrue(workerProfile.get().baseRpm() == 7f && workerProfile.get().stressCapacity() == 432f
@@ -69,6 +79,19 @@ final class ScriptAndDisplayScenario {
                 "Actual JavaScript path overrides must be absolute values");
         LogUtils.getLogger().info("CHP_KUBE_SEMANTIC_PASS {}", System.getenv("CHP_KUBE_SEMANTIC_RUN"));
         helper.succeed();
+    }
+
+    private static void assertBinaryBridge(GameTestHelper helper, Class<?> event, String method, Class<?> payload) {
+        try {
+            var bridge = event.getMethod(method, String.class, payload);
+            var visible = event.getMethod(method, String.class, Object.class);
+            helper.assertTrue(bridge.getReturnType() == void.class
+                            && bridge.isAnnotationPresent(dev.latvian.mods.rhino.util.HideFromJS.class)
+                            && !visible.isAnnotationPresent(dev.latvian.mods.rhino.util.HideFromJS.class),
+                    "Released Java signature or sole script entry point lost: " + bridge);
+        } catch (ReflectiveOperationException missing) {
+            throw new IllegalStateException("Missing released KubeJS Java method descriptor", missing);
+        }
     }
 
     static void display(GameTestHelper helper, Player player) {

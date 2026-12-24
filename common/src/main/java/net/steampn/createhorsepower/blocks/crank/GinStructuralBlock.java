@@ -4,6 +4,7 @@ import com.simibubi.create.api.equipment.goggles.IProxyHoveringInformation;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -13,6 +14,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
@@ -36,6 +39,33 @@ public abstract class GinStructuralBlock extends Block implements IWrenchable, I
 
     @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.INVISIBLE; }
 
+    // Structure templates and Create schematics transform block coordinates and
+    // block states separately. Transform the stored relative owner offset too.
+    @Override public BlockState rotate(BlockState state, Rotation rotation) {
+        int x = state.getValue(DX) - 1;
+        int z = state.getValue(DZ) - 1;
+        return switch (rotation) {
+            case NONE -> state;
+            case CLOCKWISE_90 -> offsetState(state, -z, x);
+            case CLOCKWISE_180 -> offsetState(state, -x, -z);
+            case COUNTERCLOCKWISE_90 -> offsetState(state, z, -x);
+        };
+    }
+
+    @Override public BlockState mirror(BlockState state, Mirror mirror) {
+        int x = state.getValue(DX) - 1;
+        int z = state.getValue(DZ) - 1;
+        return switch (mirror) {
+            case NONE -> state;
+            case LEFT_RIGHT -> offsetState(state, x, -z);
+            case FRONT_BACK -> offsetState(state, -x, z);
+        };
+    }
+
+    private static BlockState offsetState(BlockState state, int x, int z) {
+        return state.setValue(DX, x + 1).setValue(DZ, z + 1);
+    }
+
     @Override public VoxelShape getShape(BlockState state, BlockGetter getter, BlockPos pos, CollisionContext context) {
         return GinHitboxes.baseCell(state.getValue(DX) - 1, state.getValue(DZ) - 1);
     }
@@ -57,7 +87,10 @@ public abstract class GinStructuralBlock extends Block implements IWrenchable, I
 
     @Override public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean moving) {
         super.onPlace(state, level, pos, oldState, moving);
-        if (!level.isClientSide()) level.scheduleTick(pos, this, 1);
+        if (!level.isClientSide() && !level.restoringBlockSnapshots) {
+            level.scheduleTick(pos, this, 1);
+            if (!oldState.is(this)) GinStructure.partPlaced(level, pos, state);
+        }
     }
 
     @Override public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
@@ -81,6 +114,8 @@ public abstract class GinStructuralBlock extends Block implements IWrenchable, I
     @Override public InteractionResult onWrenched(BlockState state, UseOnContext context) {
         var owner = GinStructure.owner(context.getLevel(), context.getClickedPos());
         if (owner == null || context.getPlayer() == null) return InteractionResult.PASS;
+        if (context.getPlayer() instanceof ServerPlayer) return InteractionResult.FAIL;
+        if (!context.getLevel().mayInteract(context.getPlayer(), owner)) return InteractionResult.FAIL;
         return BlockRegister.HORSE_GIN.get().onWrenched(context.getLevel().getBlockState(owner),
                 new UseOnContext(context.getPlayer(), context.getHand(), forwardedHit(context, owner)));
     }
@@ -88,6 +123,8 @@ public abstract class GinStructuralBlock extends Block implements IWrenchable, I
     @Override public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
         var owner = GinStructure.owner(context.getLevel(), context.getClickedPos());
         if (owner == null || context.getPlayer() == null) return InteractionResult.PASS;
+        if (context.getPlayer() instanceof ServerPlayer) return InteractionResult.FAIL;
+        if (!context.getLevel().mayInteract(context.getPlayer(), owner)) return InteractionResult.FAIL;
         return BlockRegister.HORSE_GIN.get().onSneakWrenched(context.getLevel().getBlockState(owner),
                 new UseOnContext(context.getPlayer(), context.getHand(), forwardedHit(context, owner)));
     }

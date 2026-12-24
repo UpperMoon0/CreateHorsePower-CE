@@ -83,7 +83,7 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
     @Nullable
     @Override
     public BlockState getStateForPlacement(@NotNull BlockPlaceContext context) {
-        if (gin && !GinStructure.canPlace(context.getLevel(), context.getClickedPos())) return null;
+        if (gin && !GinStructure.canPlace(context.getLevel(), context.getClickedPos(), context.getPlayer())) return null;
         return super.getStateForPlacement(context);
     }
 
@@ -95,7 +95,7 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
 
     @Override
     public void onRemove(BlockState pState, Level pLevel, BlockPos pPos, BlockState pNewState, boolean pIsMoving) {
-        if (pState.getBlock() != pNewState.getBlock() && pLevel.getBlockEntity(pPos) instanceof AbstractHorseCrankBlockEntity be) {
+        if ((!gin || !pLevel.restoringBlockSnapshots) && pState.getBlock() != pNewState.getBlock() && pLevel.getBlockEntity(pPos) instanceof AbstractHorseCrankBlockEntity be) {
             be.onCrankRemoved();
         }
         if (gin && pState.getBlock() != pNewState.getBlock()) GinStructure.cleanup(pLevel, pPos);

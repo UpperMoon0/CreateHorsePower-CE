@@ -25,6 +25,10 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
     data = "data/createhorsepower/"
     recipes, loot = ("recipes", "loot_tables") if platform == "forge" else ("recipe", "loot_table")
     names = set(jar.namelist())
+    # Machine policies have built-in defaults. The only bundled Crank policy
+    # override in this tree belongs to the opt-in welfare GameTest fixture.
+    assert f"{data}createhorsepower/machines/horse_crank.json" not in names, (
+        "Test-only welfare machine policy leaked into production JAR")
     for name in ("horse_gin", "yoke", "work_harness"):
         recipe = json.loads(jar.read(f"{data}{recipes}/{name}.json"))
         assert recipe["result"]["item" if platform == "forge" else "id"] == "createhorsepower:" + name
