@@ -39,6 +39,26 @@ import java.util.UUID;
 
 /** Shared scenarios invoked through loader-specific GameTest annotations. */
 final class HorsePowerGameScenarios {
+    static void assertOrbitFixtureReserved(GameTestHelper helper, BlockPos center) {
+        // Native layout reserves the declared template, not arbitrary positions a test writes.
+        // Prove that the entire ordinary/wide worker sweep and its floor/headroom are inside it.
+        var reserved = new java.util.HashSet<Long>();
+        helper.forEveryBlockInStructure(pos -> reserved.add(pos.asLong()));
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 2, 4))) {
+            helper.assertTrue(reserved.contains(pos.asLong()),
+                    "Horse orbit fixture extends outside its reserved native template at " + pos);
+        }
+    }
+
+    static void prepareReservedOrbitFixture(GameTestHelper helper, BlockPos center) {
+        assertOrbitFixtureReserved(helper, center);
+        // The fixture is specifically a thin 28-tile ring: unrelated terrain must
+        // neither obstruct its swept headroom nor supply extra outside-ring support.
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 2, 4))) {
+            helper.setBlock(pos, Blocks.AIR);
+        }
+    }
+
     static void orbitalFloorRequiresFullSupportAndNoHazards(GameTestHelper helper) {
         BlockPos local = new BlockPos(3, 1, 3);
         BlockPos absolute = helper.absolutePos(local);
