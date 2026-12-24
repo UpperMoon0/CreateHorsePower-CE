@@ -14,7 +14,7 @@
   "elements": [
     {
       "name": "oak",
-      "from": [13, 2, 6],
+      "from": [13, 2.125, 6],
       "to": [25, 5, 10],
       "faces": {
         "north": {"texture": "#oak", "uv": [2, 6, 14, 9]},

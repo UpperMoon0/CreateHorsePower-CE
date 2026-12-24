@@ -45,7 +45,9 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
         model.part(MAST, 0, 28, 0);
         model.part(CAP, 0, 60, 0);
         for (int i = 0; i < 8; i++) {
-            model.part(RIM, 0, 14, 0);
+            // Adjacent tangential rim segments overlap at their corner joints.
+            // Alternate by 1/128 block so neither horizontal surface is coplanar.
+            model.part(RIM, 0, 14 + (i % 2) * .125, 0);
             pose.mulPose(Axis.YP.rotationDegrees(-45));
         }
         int radius = Math.round(16 * be.sweepRadius());
