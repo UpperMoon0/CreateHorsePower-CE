@@ -255,6 +255,8 @@ public final class HorsePowerGameTests {
         var detaches = CHPApi.deferredDetaches();
         var stacks = CHPApi.itemStacks();
         BlockPos center = new BlockPos(4, 2, 4);
+        // This local physical ring also protects the shared empty template reservation.
+        HorsePowerGameScenarios.assertOrbitFixtureReserved(helper, center);
         BlockPos[] offsets = HorseCrankEngine.generateOffsetsForRadius(2.5f);
         for (BlockPos offset : offsets) {
             BlockPos floor = center.offset(offset);
@@ -423,10 +425,10 @@ public final class HorsePowerGameTests {
     }
 
     /** The built-in 28-tile ring must support an ordinary horse for the whole orbit. */
-    @GameTest(template = "empty")
+    @GameTest(template = "kinetic_network", batch = "chp_standard_horse_orbit")
     public static void standardHorseOrbitKeepsSupportAcrossFullLap(GameTestHelper helper) {
-        BlockPos center = new BlockPos(4, 2, 4);
-        clearOrbitHeadroom(helper, center);
+        BlockPos center = new BlockPos(12, 3, 12);
+        HorsePowerGameScenarios.prepareReservedOrbitFixture(helper, center);
         for (BlockPos offset : HorseCrankEngine.generateOffsetsForRadius(2.5f)) {
             BlockPos floor = center.offset(offset);
             helper.setBlock(floor, Blocks.STONE);
@@ -434,7 +436,7 @@ public final class HorsePowerGameTests {
             helper.setBlock(floor.above(2), Blocks.AIR);
         }
         helper.setBlock(center, BlockRegister.HORSE_CRANK.get());
-        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(7, 2, 4));
+        Horse horse = helper.spawn(EntityType.HORSE, center.offset(3, 0, 0));
         BlockPos worldCenter = helper.absolutePos(center);
         double x = worldCenter.getX() + 0.5D;
         double z = worldCenter.getZ() + 0.5D;
@@ -446,7 +448,8 @@ public final class HorsePowerGameTests {
             var step = WorkerOrbitMovement.moveToAngle(horse, x, z, 2.5f, oldAngle, newAngle);
             helper.assertTrue(Math.hypot(step.targetX() - step.actualX(),
                     step.targetZ() - step.actualZ()) < 1.0e-3D,
-                    "Standard paved horse ring must remain traversable through angle " + angleIndex);
+                    "Standard paved horse ring must remain traversable through angle " + angleIndex
+                            + "; center=" + worldCenter + "; step=" + step);
         }
         // A wide animal requires substantially more support than the normal horse.
         double diagonal = Math.PI / 4.0D;
