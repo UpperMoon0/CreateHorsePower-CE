@@ -10,6 +10,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 public final class NeoForgePonderPlaybackEvents {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         PonderPlaybackProbe.tick();
+        NaturalPlayerChunkClientProbe.tick();
     }
 
     @SubscribeEvent public static void render(ScreenEvent.Render.Post event) {

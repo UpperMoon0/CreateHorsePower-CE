@@ -46,7 +46,8 @@ and yoke attachments. All six worker/arm identities, 17-crafter physical recipe,
 partial worker/chunk unloading, restored orbit, stress aggregation and independent
 detach are required in both phases. For Tiers the existing probe persists two
 single-worker cranks and high-tier receivers, checking actual network source output
-after chunk unload/reload and restart. An additional tier shaft is 56 blocks west of its source, connected by a real
+after chunk unload/reload and restart. An additional tier shaft is placed beyond the actual Minecraft chunk-holder retention
+radius, connected by a real
 gearbox and shaft line. Independent source unload must persist at least 40 ticks
 with the same receiver block entity loaded; observe any retained Create unloaded
 network speed, then require the same receiver to recover real RPM and exact source
@@ -55,3 +56,28 @@ receivers, and detaching the last source worker must leave zero residual power.
 
 Native CI results must be recorded before declaring either combination accepted.
 No additional Minecraft/loader version is claimed.
+
+## Genuine player-driven Gin chunk lifecycle
+
+Run after a successful vanilla fixture from
+`python scripts/run_restart_probe.py --project <loader> --icy false`.
+Use an interactive desktop with a valid display (or a working software-rendered
+display), and point at the printed isolated, completed fixture:
+
+```sh
+python scripts/run_natural_player_chunk_probe.py --project <loader> --fixture <loader>/build/restart-evidence/false-<id>
+```
+
+Run for `forge-1.20.1` and `neoforge-1.21.1` separately. The script copies the
+fixture world without the session lock or persisted forced-chunk data; it
+never changes the source world. A real integrated client joins and the native
+server-player connection moves it between near and far positions. All forced
+chunks must remain absent. The fixture is placed only after the player loads
+its neighborhood. Verify actual Gin/shaft block entity invalidation and all
+four worker entities disappearing with `UNLOADED_TO_CHUNK` for at least 40 ticks.
+After the player returns, require reconstructed entities with the same worker
+and arm UUIDs, mixed lead/harness/yoke attachments, active motion over 30 ticks,
+unchanged live network RPM and capacity, restored AI/ownership on independent
+detach and zero residual power after the last detach. Preserve the native
+client log, `natural-player-chunks.properties` and
+`natural-player-chunk-summary.json` in the isolated evidence directory.

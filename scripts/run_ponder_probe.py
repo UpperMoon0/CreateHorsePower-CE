@@ -38,7 +38,7 @@ def main() -> None:
     work = Path(tempfile.mkdtemp(prefix="client-", dir=output_root)).resolve()
     (work / ".chp-isolated-ponder-probe").write_text("isolated Ponder playback\n", encoding="utf-8")
     shutil.copytree(fixture / "probe-world", work / "saves/probe-world", ignore=shutil.ignore_patterns("session.lock"))
-    (work / "options.txt").write_text("renderDistance:4\nsimulationDistance:4\nmaxFps:30\npauseOnLostFocus:false\n", encoding="utf-8")
+    (work / "options.txt").write_text("renderDistance:4\nsimulationDistance:5\nmaxFps:30\npauseOnLostFocus:false\n", encoding="utf-8")
     log = work / "client-console.log"
     print(f"Isolated Ponder client evidence: {work}", flush=True)
     os.environ["CHP_PONDER_PLAYBACK"] = "true"
