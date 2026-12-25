@@ -1,6 +1,6 @@
 # Icy's Better Horses integration
 
-Icy's Better Horses remains **optional** on both supported Forge and NeoForge loader families. The current matched binary versions, source commits, Modrinth artifacts, licensing observations and CI evidence belong in the [versioned Icy acceptance record](../changelog/), not in this stable API/behavior guide. Use the selected CE release metadata when installing optional dependencies.
+Icy's Better Horses remains **optional** on both supported Forge and NeoForge loader families. The loader build configurations define the current test inputs, and [PR #30](https://github.com/UpperMoon0/CreateHorsePower-CE/pull/30) records the original integration and acceptance evidence. Confirm artifact provenance and licensing for the selected upstream release. Use the selected CE release metadata when installing optional dependencies.
 
 ## Worker contract
 
@@ -37,7 +37,7 @@ Inherited movement speed contributes to mechanical RPM, and max health to stress
 
 ## Loader and compatibility limits
 
-CE provides supported **Forge and NeoForge builds**, not an arbitrary cross-loader jar. Do not mix their mod artifacts. Breed IDs added or changed upstream may require a pack-authored worker profile and a new compatibility check. Concurrent cart, wagon and crank controllers are intentionally excluded. Consult the [per-release test evidence](../changelog/) and [current Actions history](https://github.com/UpperMoon0/CreateHorsePower-CE/actions) before claiming a particular third-party binary has been verified.
+CE provides supported **Forge and NeoForge builds**, not an arbitrary cross-loader jar. Do not mix their mod artifacts. Breed IDs added or changed upstream may require a pack-authored worker profile and a new compatibility check. Concurrent cart, wagon and crank controllers are intentionally excluded. Consult the [central Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce), its exact-head acceptance evidence, and the current loader build configuration before claiming a particular third-party binary has been verified.
 
 ## Reproducible verification
 

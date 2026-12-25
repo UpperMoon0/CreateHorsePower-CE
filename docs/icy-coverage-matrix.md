@@ -8,7 +8,7 @@ review and ordinary JUnit are not substitutes for the released-mod runtime.
 
 The `icy-runtime` jobs test the actual optional Icy artifacts and their loader-specific dependencies. The standard CI jobs test the complete no-Icy behavior. Dedicated restart jobs exercise Icy-present and Icy-absent modes in **separate JVMs**.
 
-The exact tested artifacts, source branches/commits, Modrinth IDs and dependent mod versions are **release-scoped** and recorded in the [versioned changelog](../changelog/) and CI workflow. The matrix below describes what each test establishes independent of pinned releases.
+The exact tested artifacts, source branches/commits, Modrinth IDs and dependent mod versions are **release-scoped**. Check the loader build configurations, the [acceptance runner](../tools/jenkins_horsepower.py), and exact-head CI receipts. Historical inputs are documented in [PR #30](https://github.com/UpperMoon0/CreateHorsePower-CE/pull/30). The matrix below describes what each test establishes independent of pinned releases.
 
 ## Behavior-to-evidence mapping
 
