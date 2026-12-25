@@ -28,7 +28,9 @@ class DocumentationExamplesTests(unittest.TestCase):
                     self.assertIn(term, text)
 
     def test_local_documentation_links_exist(self):
-        for name in ("README.md", "docs/COMPATIBILITY.md", "docs/PACKMAKERS.md"):
+        for name in ("README.md", "docs/COMPATIBILITY.md", "docs/PACKMAKERS.md",
+                     "docs/create-bionics.md", "docs/icy-better-horses.md",
+                     "docs/icy-coverage-matrix.md"):
             p = ROOT / name
             for link in re.findall(r"\]\(([^)]+)\)", p.read_text(encoding="utf-8")):
                 if link.startswith(("https://", "http://", "#")):

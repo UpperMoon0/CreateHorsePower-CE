@@ -1,6 +1,6 @@
 # Optional Create: Bionics integration
 
-Create Horse Power CE recognizes the **Oxhauler** robotic draft worker on supported **Forge** and **NeoForge** builds. Both mods remain optional relative to each other: CE does not link Bionics classes or require Bionics in normal installations. The specific artifact/dependency pins and acceptance status for a release are recorded in its [versioned Bionics test record](../changelog/), not in this evergreen contract.
+Create Horse Power CE recognizes the **Oxhauler** robotic draft worker on supported **Forge** and **NeoForge** builds. Both mods remain optional relative to each other: CE does not link Bionics classes or require Bionics in normal installations. The loader build configurations and [acceptance runner](../tools/jenkins_horsepower.py) define the current test inputs; historical integration evidence is available in [PR #31](https://github.com/UpperMoon0/CreateHorsePower-CE/pull/31). Neither establishes compatibility with untested upstream releases.
 
 ## Integration boundary
 
@@ -31,7 +31,7 @@ Run the repository's **ordinary no-Bionics builds and GameTests** for both suppo
 
 **Server-side multipart tests are not client acceptance.** Real client raycasting, target hitbox selection, end-to-end interaction packets, render/animation results, and survival/creative behavior in multiplayer require separate client + dedicated-server evidence. Do not report those as verified merely because the headless GameTests are green.
 
-The current CI wiring lives in [the compatibility workflow](../.github/workflows/bionics-compatibility.yml), and the [main CI workflow](../.github/workflows/ci.yml) makes both loader lanes required. Dependency pins, source-versus-published-binary provenance, specific run outcomes and outstanding release acceptance belong in [release-scoped test evidence](../changelog/). Verify those records and the latest workflow run when preparing a release.
+The [central Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce) invokes the [acceptance runner](../tools/jenkins_horsepower.py) for both loader lanes. Check actual dependency pins, source-versus-published-binary provenance, and the exact-head build receipts before preparing a release. Historical integration evidence remains in [PR #31](https://github.com/UpperMoon0/CreateHorsePower-CE/pull/31).
 
 ## Replete on NeoForge
 
