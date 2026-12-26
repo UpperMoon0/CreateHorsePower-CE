@@ -127,6 +127,7 @@ def overlaps(quads):
 
 def assembly(radius):
     """Static phase of HorseCrankRender's repeated Gin pieces (excluding moving traces)."""
+    yield from faces("block")
     yield from faces("inner")
     yield from faces("drum")
     yield from faces("mast", (0, 28, 0))
@@ -135,13 +136,13 @@ def assembly(radius):
         yield from faces("rim", (0, 14 + (i % 2) * .125, 0), -45 * i, f"rim{i}")
     for i in range(4):
         angle = -90 * i
+        yield from faces("rim_clip", (0, 14, 0), angle, f"clip{i}")
         x, length = 6, radius - 9
         while length:
             n = min(16, 2 ** (length.bit_length() - 1))
             yield from faces(f"beam_{n}", (x, 50, 0), angle, f"beam{i}-{x}")
             x, length = x + n, length - n
-        for x in [11, 30] + ([radius - 16] if radius >= 60 else []):
-            yield from faces("band", (x, 50, 0), angle, f"band{i}-{x}")
+        yield from faces("band", (7, 50, 0), angle, f"band{i}")
         yield from faces("tip", (radius, 50, 0), angle, f"tip{i}")
         yield from faces("yoke", (radius, 47, 0), angle, f"yoke{i}")
         for x in (0, 16):
@@ -173,10 +174,11 @@ class GinModelGeometryTest(unittest.TestCase):
         # Keep the fixture tied to the actual repeated part placement.
         renderer = (ROOT / "common/src/main/java/net/steampn/createhorsepower/blocks/horse_crank/HorseCrankRender.java").read_text()
         for call in ("model.part(RIM, 0, 14 + (i % 2) * .125, 0);",
-                     "span(BEAMS, radius - 9, 6, 50);", "part(TIP, radius, 50, 0);",
+                     "span(BEAMS, radius - 9, 6, 50);", "part(BAND, 7, 50, 0);",
+                     "model.part(RIM_CLIP, 0, 14, 0);", "part(TIP, radius, 50, 0);",
                      "model.part(YOKE, radius, 47, 0);", "model.part(DRUM, 0, 0, 0);"):
             self.assertIn(call, renderer)
-        # 3..6 blocks, every integer pixel span, including the third collar boundary.
+        # 3..6 blocks, every integer pixel span.
         for radius in range(48, 97):
             with self.subTest(radius=radius):
                 self.assertEqual(list(overlaps(list(assembly(radius)))), [])

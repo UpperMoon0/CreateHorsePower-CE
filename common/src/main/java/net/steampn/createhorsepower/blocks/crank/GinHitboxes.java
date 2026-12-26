@@ -74,7 +74,7 @@ public final class GinHitboxes {
 
     private static Map<String,List<ModelBox>> loadModels() {
         Map<String,List<ModelBox>> models = new LinkedHashMap<>();
-        for (String name : List.of("block","inner","drum","mast","cap","rim","band","tip","brace","yoke",
+        for (String name : List.of("block","inner","drum","mast","cap","rim","rim_clip","band","tip","brace","yoke",
                 "beam_1","beam_2","beam_4","beam_8","beam_16")) {
             String path = "/assets/createhorsepower/models/block/horse_gin/"+name+".json";
             try (var stream = Objects.requireNonNull(GinHitboxes.class.getResourceAsStream(path), path);
@@ -349,15 +349,14 @@ public final class GinHitboxes {
         for(int i=0;i<8;i++)add(parts,"rim",rotating.rotateY(i*Math.PI/4),0,14+(i%2)*.125,0);
         for(int i=0;i<4;i++){
             Pose sweep=rotating.rotateY(i*Math.PI/2);
+            add(parts,"rim_clip",sweep,0,14,0);
             int x=6,length=radius-9;
             while(length>0){
                 int n=Math.min(16,Integer.highestOneBit(length));
                 add(parts,"beam_"+n,sweep,x,50,0);
                 x+=n;length-=n;
             }
-            add(parts,"band",sweep,11,50,0);
-            add(parts,"band",sweep,30,50,0);
-            if(radius>=60)add(parts,"band",sweep,radius-16,50,0);
+            add(parts,"band",sweep,7,50,0);
             add(parts,"tip",sweep,radius,TIP_MOUNT_Y,0);
             Pose brace=sweep.translate(4,28,0).rotateZ(Math.PI/4);
             add(parts,"brace",brace,0,0,0);

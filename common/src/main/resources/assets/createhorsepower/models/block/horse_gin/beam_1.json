@@ -1,26 +1,17 @@
 {
-  "textures": {
-    "particle": "minecraft:block/polished_andesite",
-    "stone": "minecraft:block/polished_andesite",
-    "wood": "minecraft:block/stripped_spruce_log",
-    "oak": "minecraft:block/oak_planks",
-    "metal": "minecraft:block/iron_block",
-    "brass": "create:block/brass_block",
-    "dark": "minecraft:block/polished_deepslate",
-    "shaft": "create:block/axis",
-    "leather": "minecraft:block/brown_terracotta",
-    "timber": "minecraft:block/stripped_dark_oak_log"
-  },
+  "textures": {"particle": "minecraft:block/polished_andesite", "gin": "createhorsepower:block/horse_gin"},
   "elements": [
     {
       "name": "wood",
       "from": [8, 0, 5],
       "to": [9, 6, 11],
       "faces": {
-        "north": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90},
-        "south": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90},
-        "up": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90},
-        "down": {"texture": "#wood", "uv": [5, 7, 11, 8], "rotation": 90}
+        "south": {"texture": "#gin", "uv": [11.1875, 6.5, 11.25, 6.875]},
+        "north": {"texture": "#gin", "uv": [11.1875, 6.5, 11.25, 6.875]},
+        "east": {"texture": "#gin", "uv": [9.8125, 6.5, 10.1875, 6.875]},
+        "west": {"texture": "#gin", "uv": [9.8125, 6.5, 10.1875, 6.875]},
+        "up": {"texture": "#gin", "uv": [11.375, 6.5, 11.4375, 6.875]},
+        "down": {"texture": "#gin", "uv": [11.375, 6.5, 11.4375, 6.875]}
       }
     }
   ]

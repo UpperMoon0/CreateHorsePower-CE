@@ -1,4 +1,4 @@
-# Horse Crank and Horse Gin · 1.3.1
+# Horse Crank and Horse Gin · 1.3.2
 
 ## First installation
 

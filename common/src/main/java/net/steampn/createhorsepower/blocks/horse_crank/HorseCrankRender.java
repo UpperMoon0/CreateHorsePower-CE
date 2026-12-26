@@ -64,6 +64,7 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
         for (int i = 0; i < 8; i++) {
             // Adjacent tangential rim segments overlap at their corner joints.
             // Alternate by 1/128 block so neither horizontal surface is coplanar.
+            if (i % 2 == 0) model.part(RIM_CLIP, 0, 14, 0);
             model.part(RIM, 0, 14 + (i % 2) * .125, 0);
             pose.mulPose(Axis.YP.rotationDegrees(-45));
         }
@@ -114,9 +115,7 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
 
         void sweep(int radius) {
             span(BEAMS, radius - 9, 6, 50);
-            part(BAND, 11, 50, 0);
-            part(BAND, 30, 50, 0);
-            if (radius >= 60) part(BAND, radius - 16, 50, 0);
+            part(BAND, 7, 50, 0);
             part(TIP, radius, 50, 0);
             pose.pushPose();
             pose.translate(.25, 1.75, 0);
