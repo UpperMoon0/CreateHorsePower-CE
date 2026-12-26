@@ -57,6 +57,15 @@ mixin {
     add sourceSets.main, 'createhorsepower.crank.refmap.json'
 }
 
+// MixinGradle writes these beside the compiler's temporary files. A cache
+// hit skips both annotation processing and the final refmap copy. Restore
+// the mappings with the classes so jar and reobfJar see the same inputs.
+tasks.named('compileJava', JavaCompile).configure {
+    ['compileJava-refmap.json', 'compileJava-mappings.tsrg', 'createhorsepower.crank.refmap.json'].each { name ->
+        outputs.file(layout.buildDirectory.file("tmp/compileJava/${name}"))
+    }
+}
+
 minecraft {
     mappings channel: mapping_channel, version: mapping_version
 
