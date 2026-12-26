@@ -1,7 +1,9 @@
 package net.steampn.createhorsepower.blocks.crank;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import net.minecraft.resources.FileToIdConverter;
@@ -43,7 +45,7 @@ public final class PowerProfileReloadListener extends SimplePreparableReloadList
             var path = entry.getKey();
             var id = files.fileToId(path);
             try (var reader = new JsonReader(entry.getValue().openAsReader())) {
-                var json = GSON.getAdapter(JsonElement.class).read(reader);
+                var json = readValue(reader);
                 if (reader.peek() != JsonToken.END_DOCUMENT)
                     throw new IllegalArgumentException("Unexpected trailing JSON");
                 if (data.putIfAbsent(id, json) != null)
@@ -54,6 +56,30 @@ public final class PowerProfileReloadListener extends SimplePreparableReloadList
             }
         }
         return data;
+    }
+
+    // Gson's tree adapter silently replaces an earlier field with the last
+    // value. Check names while the stream still contains both occurrences.
+    private static JsonElement readValue(JsonReader reader) throws IOException {
+        if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+            var object = new JsonObject();
+            reader.beginObject();
+            while (reader.hasNext()) {
+                String name = reader.nextName();
+                if (object.has(name)) throw new IOException("Duplicate field " + reader.getPath());
+                object.add(name, readValue(reader));
+            }
+            reader.endObject();
+            return object;
+        }
+        if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+            var array = new JsonArray();
+            reader.beginArray();
+            while (reader.hasNext()) array.add(readValue(reader));
+            reader.endArray();
+            return array;
+        }
+        return GSON.getAdapter(JsonElement.class).read(reader);
     }
 
     static Profiles decode(Map<ResourceLocation, JsonElement> attachments,

@@ -63,6 +63,21 @@ class PowerProfileReloadListenerTest {
         }
     }
 
+    @Test void rejectsDuplicateKeysAndMisspelledMachineFiles() {
+        var loader = new PowerProfileReloadListener();
+        var dir = "createhorsepower:createhorsepower/machines/";
+        var gin = ResourceLocation.tryParse(dir + "horse_gin.json");
+        for (var duplicate : List.of("{\"slots\":99,\"slots\":2}", "{\"x\":[{\"v\":1,\"v\":2}]}")) {
+            var error = assertThrows(IllegalStateException.class,
+                    () -> loader.prepare(new SingleResource(gin, jsonResource(duplicate)), null));
+            assertTrue(error.getMessage().contains("Duplicate field"));
+        }
+        var typo = ResourceLocation.tryParse(dir + "horse_gni.json");
+        var error = assertThrows(IllegalStateException.class,
+                () -> loader.prepare(new SingleResource(typo, jsonResource("{}")), null));
+        assertTrue(error.getMessage().contains("createhorsepower:horse_gni"));
+    }
+
     private static Resource jsonResource(String json) {
         return new Resource(null, () -> new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
     }

@@ -112,7 +112,7 @@ Forge and NeoForge both load exact worker profiles from:
 }
 ```
 
-**Upgrading to 1.3.2** - Check the server log after `/reload`. The three shared profile directories for workers, machines and attachments are validated together. When one of these files fails validation, the previous settings for all three remain active. Fix the reported profile and reload again. Each entry in an attachment selector such as `items` or `worker_tags` must be a resource ID string. Nested lists and null entries are invalid.
+**Upgrading to 1.3.2** - Check the server log after `/reload`. The three shared profile directories for workers, machines and attachments are validated together. When one of these files fails validation, the previous settings for all three remain active. Fix the reported profile and reload again. Duplicate JSON fields are rejected. Under `data/createhorsepower/createhorsepower/machines/`, use only `horse_crank.json` and `horse_gin.json`. Each entry in an attachment selector such as `items` or `worker_tags` must be a resource ID string. Nested lists and null entries are invalid.
 
 Use JSON numbers and booleans directly, for example `"priority": 100` and `"required": true`. Quoted numbers and booleans can invalidate a profile. Priorities must fit a signed 32-bit integer. Machine tick counts must be whole numbers. Check [machine rules](MACHINES.md) for the accepted keys because unknown machine and trait fields now invalidate the file. Use a real feed item such as `minecraft:carrot`. A bare `carrot` resolves to the same ID and `minecraft:air` is rejected.
 

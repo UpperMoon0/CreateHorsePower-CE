@@ -147,6 +147,13 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
             decode(data).publish();
         }
         static Pair decode(Map<ResourceLocation, JsonElement> data) {
+            for (var id : data.keySet()) {
+                if (id.getNamespace().equals(CHPConstants.MODID)
+                        && !id.getPath().equals("horse_crank") && !id.getPath().equals("horse_gin")) {
+                    throw new IllegalStateException("Unknown machine rules " + id
+                            + ". Expected horse_crank.json or horse_gin.json in " + DIRECTORY);
+                }
+            }
             return new Pair(read(data, false), read(data, true));
         }
         private static MachineRules read(Map<ResourceLocation, JsonElement> data, boolean gin) {
