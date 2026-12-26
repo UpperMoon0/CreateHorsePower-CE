@@ -24,6 +24,34 @@ public final class GinStructure {
     private static final ThreadLocal<Set<Removal>> FORMING = ThreadLocal.withInitial(HashSet::new);
     private GinStructure() {}
 
+    private static final ThreadLocal<Set<Removal>> MOVING = new ThreadLocal<>();
+
+    static boolean moving(Level level, BlockPos pos) {
+        var owners = MOVING.get();
+        return owners != null && owners.contains(new Removal(level, pos));
+    }
+
+    /** Prevent a moving proxy from breaking its own hub before the loader
+     * copies the hub's block entity. Only complete structures are eligible. */
+    public static void movingTogether(Level level, Set<BlockPos> hubs, Runnable move) {
+        var previous = MOVING.get();
+        var active = REMOVING.get();
+        var added = new HashSet<Removal>();
+        for (var hub : hubs) {
+            var key = new Removal(level, hub);
+            if (active.add(key)) added.add(key);
+        }
+        MOVING.set(added);
+        try {
+            move.run();
+        } finally {
+            if (previous == null) MOVING.remove();
+            else MOVING.set(previous);
+            active.removeAll(added);
+            if (active.isEmpty()) REMOVING.remove();
+        }
+    }
+
     public static List<BlockPos> parts(BlockPos hub) {
         var parts = new ArrayList<BlockPos>(8);
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)

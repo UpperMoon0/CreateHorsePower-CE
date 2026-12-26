@@ -111,6 +111,7 @@ def PLATFORM_ONLY_SOURCES = [
         'net/steampn/createhorsepower/gametest/CreateBionicsLeadGameTests.java',
         // NeoForge supports injections into BlockGetter for projected Sable raycasts.
         'net/steampn/createhorsepower/mixin/GinTraversalMixin.java',
+        'net/steampn/createhorsepower/mixin/SableAssemblyMixin.java',
         // Actual NeoForge Bionics multipart hitboxes are loader-only.
         'net/steampn/createhorsepower/gametest/BionicsPartGameTests.java'
 ] as Set

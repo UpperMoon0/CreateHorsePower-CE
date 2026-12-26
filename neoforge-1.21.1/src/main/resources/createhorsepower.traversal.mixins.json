@@ -3,5 +3,5 @@
   "minVersion": "0.8.5",
   "package": "net.steampn.createhorsepower.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["GinTraversalMixin"]
+  "mixins": ["GinTraversalMixin", "SableAssemblyMixin"]
 }

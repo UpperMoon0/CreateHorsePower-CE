@@ -241,8 +241,9 @@ def verify(path: Path, platform: str) -> dict:
         traversal = "createhorsepower.traversal.mixins.json"
         if platform == "neoforge":
             assert traversal in registered_configs
-            assert json.loads(jar.read(traversal))["mixins"] == ["GinTraversalMixin"]
+            assert json.loads(jar.read(traversal))["mixins"] == ["GinTraversalMixin", "SableAssemblyMixin"]
             assert f"{crank_package}/GinTraversalMixin.class" in files
+            assert f"{crank_package}/SableAssemblyMixin.class" in files
         else:
             assert traversal not in files and f"{crank_package}/GinTraversalMixin.class" not in files
         assert {CONFIG, CRANK_CONFIG}.issubset(registered_configs), f"{path}: mixin config registration is incomplete"

@@ -70,8 +70,10 @@ public final class WorkerOrbitMovement {
             Vec3 sample = start.add(localStep.scale(i + 1));
             if ((!joining || i + 1 == steps) && !PathEvaluator.supportsWorkerFootprint(
                     mob.level(), sample.x, origin.y, sample.z, mob.getBbWidth())) return false;
-            var localBox = mob.getBoundingBox().move(start.subtract(mob.position()))
-                    .move(localStep.x * i, origin.y - start.y, localStep.z * i)
+            // Set Y directly. Subtracting two poses can round the feet a few
+            // ulps into a solid deck and intermittently stop the whole team.
+            var localBox = AABB.ofSize(new Vec3(start.x + localStep.x * i, origin.y + mob.getBbHeight() * .5,
+                    start.z + localStep.z * i), mob.getBbWidth(), mob.getBbHeight(), mob.getBbWidth())
                     .expandTowards(localStep.x, 0, localStep.z);
             var worldBox = mob.getBoundingBox().move(step.scale(i)).expandTowards(step);
             if (!mob.level().noCollision(mob, localBox) || !mob.level().noCollision(mob, worldBox)) return false;

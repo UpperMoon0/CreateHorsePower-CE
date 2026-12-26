@@ -56,10 +56,46 @@ Sable is optional. Use the NeoForge file matching your Create version. The [Sabl
 
 Build the walking floor on the deck, place the machine, then select the animal with a Work Harness and click the machine. Keep the full walking ring clear. A worker cannot safely join a path through a wall or across a missing landing.
 
-The server tests assemble a deck with Sable, place a Gin or Crank on it, attach a cow through the equipment interaction, and check its movement and generated speed. They also check that the nearer of a projected block and a Gin beam wins, and that brief rays ending above the deck respect player reach. These tests cover a short fall. They do not establish sustained operation on steeply tilted craft, transfers of running machines during assembly, multiplayer latency, or every add-on that uses Sable.
+### Regression coverage
 
-For a local regression run with the repository's default Create version, pass a matching NeoForge Sable jar to Gradle. For the older group, also pass `-Pcreate_version=6.0.9-215`. The test classes and Sable jar stay out of the release artifact.
+The eight GameTests use real Sable sublevels. A test passes only if the corresponding game state changes as expected.
+
+| Test | What it checks |
+| --- | --- |
+| `projectedRay` | A projected block and a Gin beam exchange priority when the ray reverses. |
+| `mountedGin`, `mountedCrank` | A player selects a cow and pays for a harness. The worker advances in deck coordinates and generates power. The Gin also checks a short ray ending above the deck and rejection outside reach. |
+| `mountedLead` | A cow stays tethered to the same live vanilla knot and drives the Gin after landing. |
+| `mountedTeam` | Four cows using alternating harnesses and yokes retain four working assignments and balanced positions after landing. |
+| `assembleWorkingGin`, `assembleLeashedGin` | A complete, already running Gin transfers to the deck. The original hub disappears, the worker keeps driving, the ownership marker moves and no extra equipment drops. The lead must point to the new knot. |
+| `bankedDeck` | A deck starts at a 45-degree bank with angular velocity. Its axis must rotate while the worker advances on the tilted track. |
+
+One Sable 1.2.1 run left a single team member idle after landing while the other three kept supplying power. Repeated team tests and the final matrix run passed. The cause of that intermittent stop remains unconfirmed.
+
+The landing checks allow a normal blocked-step retry after impact. They check recovery rather than uninterrupted RPM through a collision. Assembly covers a loaded worker and a complete machine moved within one dimension. Long voyages, cross-dimension transfers, partial structures, unloaded workers and network latency remain outside these tests.
+
+### Running the server tests
+
+Choose the Create version from the table. For the older group, also pass `"-Pcreate_version=6.0.9-215"`. The test classes and mod jars stay out of the release artifact. Use `gradlew.bat` on Windows.
 
 ```sh
 ./gradlew :neoforge-1.21.1:runGameTestServer -PchpSableJar=/path/to/sable.jar
+```
+
+For Aeronautics 1.3.3, use NeoForge 21.1.247, Create 6.0.10-280 and Sable 2.0.7. The extra test connects a wooden propeller to the Gin through a vertical shaft. The propeller must start stationary, match the running Gin's speed and report finite, nonzero thrust. This verifies a propulsion component. It does not measure vehicle acceleration or payload capacity.
+
+```sh
+./gradlew :neoforge-1.21.1:runGameTestServer "-Pneo_version=21.1.247" -PchpSableJar=/path/to/sable.jar -PchpAeronauticsJar=/path/to/create-aeronautics-bundled.jar
+```
+
+### Two-client synchronization
+
+The optional client probe uses an integrated server bound to `127.0.0.1:35492` and a second client process. Both must run on the same computer. The isolated development server uses local development identities. The observer sees the worker through Minecraft's network connection. The processes share a fixture ID and progress markers for test coordination.
+
+1. Make a disposable flat world for this check. Copy only its `level.dat` into a fresh `neoforge-1.21.1/build/sable-network/host/saves/probe-world/` folder. The probe creates blocks and animals in that test world. Keep the source save separate.
+2. Run the host command below. Keep it unpaused. Wait for `CHP_NETWORK_READY` in the log, then run the observer command in another terminal.
+3. Require both `CHP_NETWORK_MOVING` and `CHP_NETWORK_PASS detached` in the observer log. The observer must see the correct cow UUID at the working radius, nonzero shaft speed and a changing sweep angle. Only then does the host release the worker. Both clients close after the observer sees no assignment and zero speed.
+
+```sh
+./gradlew :neoforge-1.21.1:runClient -PchpSableJar=/path/to/sable.jar -PchpSableNetwork=host
+./gradlew :neoforge-1.21.1:runClient -PchpSableJar=/path/to/sable.jar -PchpSableNetwork=observer
 ```

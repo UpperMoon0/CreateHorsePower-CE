@@ -167,6 +167,19 @@ public final class WorkerAttachmentControl {
         CHPDiagnostics.event("attachment_marker_cleared", mob.level(), crankPos, crankUuid, mob, "");
     }
 
+    public static void relocate(Mob worker, BlockPos from, BlockPos to, UUID generation) {
+        if (generation == null || !from.equals(markerCrankPos(worker)) || !generation.equals(markerCrankUuid(worker))) return;
+        worker.getPersistentData().getCompound(MARKER_KEY).putLong(CRANK_POS_KEY, to.asLong());
+        if (from.equals(WorkerActivityControl.markerCrankPos(worker))
+                && generation.equals(WorkerActivityControl.markerCrankUuid(worker))) {
+            worker.getPersistentData().getCompound(WorkerActivityControl.MARKER_KEY)
+                    .putLong(WorkerActivityControl.CRANK_POS_KEY, to.asLong());
+        }
+        if (worker.getLeashHolder() instanceof LeashFenceKnotEntity knot && knot.blockPosition().equals(from)) {
+            worker.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(worker.level(), to), true);
+        }
+    }
+
     @Nullable
     public static BlockPos markerCrankPos(Mob mob) {
         if (!hasMarker(mob)) return null;

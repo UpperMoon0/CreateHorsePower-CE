@@ -71,6 +71,17 @@ sourceSets {
 
 // Opt-in native Sable tests use a separate working directory and test-only classes.
 def sableJar = providers.gradleProperty('chpSableJar')
+def aeroJar = providers.gradleProperty('chpAeronauticsJar')
+if (aeroJar.isPresent()) {
+    if (!sableJar.isPresent()) throw new GradleException('chpAeronauticsJar requires chpSableJar')
+    sourceSets.test.java.srcDir 'src/aeronauticsTest/java'
+}
+def networkRole = providers.gradleProperty('chpSableNetwork')
+if (networkRole.isPresent()) {
+    if (!sableJar.isPresent() || !(networkRole.get() in ['host', 'observer']))
+        throw new GradleException('chpSableNetwork requires host or observer and chpSableJar')
+    sourceSets.test.java.srcDir 'src/sableNetworkTest/java'
+}
 def sableRun = 'build/sable-gametest'
 if (sableJar.isPresent()) {
     sourceSets.test.java.srcDir 'src/sableTest/java'
@@ -89,7 +100,20 @@ neoForge {
     runs {
         client {
             client()
-            if (providers.gradleProperty('chpPonderRunDir').isPresent()) {
+            if (networkRole.isPresent()) {
+                def role = networkRole.get()
+                gameDirectory = project.file("build/sable-network/${role}")
+                systemProperty 'chp.sable.network', role
+                programArgument '--username'
+                programArgument role == 'host' ? 'DeckHost' : 'DeckObserver'
+                if (role == 'host') {
+                    programArgument '--quickPlaySingleplayer'
+                    programArgument 'probe-world'
+                } else {
+                    programArgument '--quickPlayMultiplayer'
+                    programArgument '127.0.0.1:35492'
+                }
+            } else if (providers.gradleProperty('chpPonderRunDir').isPresent()) {
                 gameDirectory = project.file(providers.gradleProperty('chpPonderRunDir').get())
                 programArgument '--quickPlaySingleplayer'
                 programArgument 'probe-world'
@@ -168,6 +192,19 @@ if (providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()) {
 }
 
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    if (sableJar.isPresent()) {
+        // Some loader errors exit with status zero before any tests are discovered.
+        def latest = project.file(sableRun + '/logs/latest.log')
+        def expected = aeroJar.isPresent() ? 9 : 8
+        def previousTimestamp = 0L
+        doFirst { previousTimestamp = latest.lastModified() }
+        doLast {
+            if (!latest.isFile() || latest.lastModified() == previousTimestamp ||
+                    !latest.getText('UTF-8').contains("All ${expected} required tests passed")) {
+                throw new GradleException("Expected ${expected} Sable GameTests to pass. See ${latest}")
+            }
+        }
+    }
     doFirst {
         if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
             project.copy {
@@ -234,6 +271,7 @@ dependencies {
 
     if (sableJar.isPresent()) {
         localRuntime(files(rootProject.file(sableJar.get())))
+        if (aeroJar.isPresent()) localRuntime(files(rootProject.file(aeroJar.get())))
     }
 
     // JEI
