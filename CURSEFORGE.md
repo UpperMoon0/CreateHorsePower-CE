@@ -1,36 +1,59 @@
 # Create Horse Power - Community Edition
 
-Give your Create workshop a living power source. Create Horse Power CE turns eligible horses, cows and other animals into mechanical generators, providing an alternative to advanced machinery for early automation.
+Power a mill with one horse on a **Horse Crank**, or put a team of up to four animals to work on a **Horse Gin**. Both machines turn animal movement into rotational power for Create.
 
-## Two animal-powered machines
+## Horse Crank
 
-- **Horse Crank:** a compact, single-worker generator with a side cogwheel and bottom shaft.
-- **Horse Gin:** a larger generator with a real 3x3 structural base and four rotating overhead sweeps. Supports up to four workers, using their slowest active RPM and, by default, 2.5 times their combined stress capacity.
+One animal sets the Crank’s speed and stress capacity. Use the **side cogwheel** to drive machinery beside the walking ring, or connect a **shaft underneath** to keep the floor clear.
 
-Craft the Gin in a 5x5 Mechanical Crafter arrangement. Prepare a safe walking ring with adequate headroom and foundation support, leave the eight base cells clear, and connect a vertical shaft below its center. The visible rigid parts have matching collision and selection outlines. Find exact recipes and setup in the [machine guide](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/MACHINES.md).
+![A horse turning a Crank on a platform above a millstone](https://media.forgecdn.net/attachments/2441/973/01-crank-mill-png.png)
 
-![Horse Gin above a mechanical press and millstone on a timber platform](https://media.forgecdn.net/attachments/2497/885/gin-workshop-png.png)
+*The Crank drives the millstone through a shaft and gears beneath the platform.*
+
+### Setting up the Crank
+
+1. In a crafting table, place an oak fence above a cogwheel in the center column. Fill the bottom row with three stone blocks.
+2. Place the Crank at the center of a clear walking ring. The animal and its equipment determine how much room it needs.
+3. Lead an eligible animal to the Crank and right-click the machine, or use a Work Harness.
+
+![A cow walking around a Horse Crank on a ring of dirt path and polished andesite](https://media.forgecdn.net/attachments/2441/976/05-mixed-path-png.png)
+
+*A Crank can run on a mixed path. Each recognized surface contributes its own speed and stress multipliers.*
+
+## Horse Gin
+
+The Gin combines the power of **one to four animals**. The slowest active worker sets the speed. By default, the Gin provides **2.5 times the team’s combined stress capacity**.
+
+![A four-horse Gin driving a mechanical press and millstone below the platform](https://media.forgecdn.net/attachments/2497/885/gin-workshop-png.png)
 
 *The shaft beneath the Gin turns the large cogwheel, powering the press and millstone below.*
 
-## Harness your workers
+### Setting up the Gin
 
-- **Vanilla lead:** attach a leashed animal to either machine.
-- **Work Harness:** right-click an animal and then the machine with the Harness. Provides +10% individual stress capacity (SU), without changing RPM.
-- **Draft Yoke:** attach the same way to the Horse Gin. Provides +15% individual RPM and SU.
-- Release workers with an empty hand. Leads, Harnesses and Yokes have distinct visual tethers; unused Gin arms have no hanging equipment. A normal release returns consumed equipment where its profile allows it.
+1. Assemble the Gin in a 5 × 5 Mechanical Crafter layout using a Horse Crank at the center.
+2. For the default radius, prepare an 11 × 11 walking floor with four blocks of headroom. Surround the central shaft with eight sturdy supports. Leave the space above each support empty for the 3 × 3 base.
+3. Place the Gin over the shaft. Attach each worker with a lead, Work Harness or Draft Yoke.
 
 ![Overhead view of four horses yoked to the Gin’s timber sweeps on a stone walking ring](https://media.forgecdn.net/attachments/2497/886/four-horses-png.png)
 
-*Each horse has its own sweep. Keep the full walking ring clear so all four can work together.*
+*Each horse has its own sweep. Leave room for the rotating beams and fitted yokes as well as the horses.*
 
-The integrated Ponder tutorials explain both machines, their supports and walking areas, attachments, redstone control and release. Hold W over the Horse Crank, Horse Gin, Work Harness or Draft Yoke in inventory to open them.
+## Attachments and controls
+
+- **Vanilla lead** — Lead an animal to either machine and right-click the machine.
+- **Work Harness** — Right-click the animal, then the Crank or Gin. By default, the Harness adds 10% stress capacity without changing speed.
+- **Draft Yoke** — Use the same steps on the Gin. By default, the Yoke adds 15% speed and stress capacity to that worker.
+- **Release** — Right-click with an empty hand to release the Crank’s worker or the Gin’s nearest loaded worker. Normal survival release returns consumed equipment when its profile allows it.
+
+Hold **W** over either machine or either piece of equipment in your inventory for a Ponder tutorial. See the [machine guide](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/MACHINES.md) for recipes, clearances and setup details.
 
 ## Power and automation
 
-Recognized walking surfaces contribute configurable RPM and stress multipliers. Mixed safe terrain is supported, including unsupported but walkable tiles contributing zero efficiency. Holes, liquids, unsafe supports and obstructions stop work.
+Use a Create wrench on either machine to cycle through `HIGH_STOPS`, `HIGH_RUNS` and `IGNORE`. Connect redstone, comparators and Display Links at the Crank or on the outer faces of the Gin’s base.
 
-Right-click with a Create wrench to cycle `HIGH_STOPS`, `HIGH_RUNS` and `IGNORE`. The Gin accepts redstone, comparators and Display Links on its outer structural faces. Engineer's Goggles and optional Jade show worker status, track efficiency and output. Jade displays actual per-worker attachment bonuses for both machines; Gin goggles also show those bonuses. Visual walking pace remains independent of mechanical RPM.
+Engineer’s Goggles show worker status and output on both machines, plus equipment bonuses on the Gin. With Jade installed, you can see each worker’s bonuses on either machine.
+
+On either machine, safe but unrecognized path blocks contribute zero efficiency. The server’s `minimumCoverage` setting controls how much of the path must be recognized. Holes, liquids, unsafe supports and obstructions can stop work. Walking animations are independent of shaft speed.
 
 Worker assignments and ownership persist across chunk unloads and world reloads, with deferred recovery and restored prior AI when control ends. The machine does not force-load missing workers.
 
