@@ -18,6 +18,7 @@ import java.util.Set;
 
 /** Server-data reload listener for namespaced createhorsepower/attachment_profiles JSON resources. */
 public final class AttachmentProfileReloadListener extends SimpleJsonResourceReloadListener {
+    public static final String DIRECTORY = "createhorsepower/attachment_profiles";
     private static final Gson GSON = new Gson();
     private static final Set<String> ALLOWED_KEYS = Set.of(
             "priority", "items", "item_tags", "mode", "max_working_radius",
@@ -25,7 +26,7 @@ public final class AttachmentProfileReloadListener extends SimpleJsonResourceRel
     );
 
     public AttachmentProfileReloadListener() {
-        super(GSON, "createhorsepower/attachment_profiles");
+        super(GSON, DIRECTORY);
     }
 
     @Override
@@ -33,7 +34,7 @@ public final class AttachmentProfileReloadListener extends SimpleJsonResourceRel
         AttachmentProfileRegistry.replace(parseAll(objects));
     }
 
-    static List<AttachmentProfile> parseAll(Map<ResourceLocation, JsonElement> objects) {
+    public static List<AttachmentProfile> parseAll(Map<ResourceLocation, JsonElement> objects) {
         List<AttachmentProfile> loaded = new ArrayList<>();
         for (Map.Entry<ResourceLocation, JsonElement> entry : objects.entrySet()) {
             try {
@@ -80,20 +81,28 @@ public final class AttachmentProfileReloadListener extends SimpleJsonResourceRel
 
     private static Set<ResourceLocation> ids(JsonObject json, String key) {
         if (!json.has(key)) return Set.of();
+        if (!json.get(key).isJsonArray())
+            throw new IllegalArgumentException(key + " must be an array of resource IDs");
         JsonArray array = json.getAsJsonArray(key);
         LinkedHashSet<ResourceLocation> result = new LinkedHashSet<>();
-        for (JsonElement element : array) result.add(parseId(element.getAsString()));
+        for (int i = 0; i < array.size(); i++) {
+            JsonElement element = array.get(i);
+            String field = key + "[" + i + "]";
+            if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString())
+                throw new IllegalArgumentException(field + " must be a resource ID string");
+            result.add(parseId(field, element.getAsString()));
+        }
         return Set.copyOf(result);
     }
 
-    private static ResourceLocation parseId(String value) {
+    private static ResourceLocation parseId(String field, String value) {
         int colon = value.indexOf(':');
         if (colon <= 0 || colon == value.length() - 1) {
-            throw new IllegalArgumentException("resource id must be namespace:path, got " + value);
+            throw new IllegalArgumentException(field + " must be namespace:path, got " + value);
         }
         ResourceLocation parsed = ResourceLocation.tryParse(value);
         if (parsed == null) {
-            throw new IllegalArgumentException("invalid resource id: " + value);
+            throw new IllegalArgumentException(field + " has invalid resource ID " + value);
         }
         return parsed;
     }

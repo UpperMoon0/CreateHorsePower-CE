@@ -37,6 +37,16 @@ class MachineRulesTest {
         assertEquals(1, gin.weight(3, 3));
     }
 
+    @Test void crankValidatesSharedSettingsWithoutApplyingGinGeometry() {
+        var crank = rules(false, "{slots:4,radius:2.5}");
+        assertEquals(1, crank.slots());
+        assertEquals(0f, crank.radius());
+        for (String json : new String[]{"{slots:'many'}", "{slots:1.5}", "{radius:false}", "{radius:'3'}"}) {
+            var error = assertThrows(IllegalArgumentException.class, () -> rules(false, json), json);
+            assertTrue(error.getMessage().contains(json.contains("slots") ? "slots" : "radius"));
+        }
+    }
+
     @Test void physicalSlotWeightsAndActiveRankAreIndependent() {
         var gin = rules(true, "{slots:3,minimum:2,weights:[1,0.8,0.6],retention:0.5}");
         assertEquals(2, gin.minimum());

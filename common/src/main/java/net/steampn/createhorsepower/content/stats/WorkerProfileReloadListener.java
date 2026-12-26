@@ -17,6 +17,7 @@ import java.util.Set;
 
 /** Server-data reload listener for createhorsepower/worker_profiles JSON resources. */
 public final class WorkerProfileReloadListener extends SimpleJsonResourceReloadListener {
+    public static final String DIRECTORY = "createhorsepower/worker_profiles";
     private static final Gson GSON = new Gson();
     private static final Set<String> ALLOWED_KEYS = Set.of(
             "entity", "priority", "rpm", "stress", "movement_radius", "speed_scaling", "speed_reference",
@@ -28,7 +29,7 @@ public final class WorkerProfileReloadListener extends SimpleJsonResourceReloadL
     );
 
     public WorkerProfileReloadListener() {
-        super(GSON, "createhorsepower/worker_profiles");
+        super(GSON, DIRECTORY);
     }
 
     @Override
@@ -36,7 +37,7 @@ public final class WorkerProfileReloadListener extends SimpleJsonResourceReloadL
         WorkerProfileRegistry.replace(parseAll(objects));
     }
 
-    static List<WorkerProfileRegistry.Entry> parseAll(Map<ResourceLocation, JsonElement> objects) {
+    public static List<WorkerProfileRegistry.Entry> parseAll(Map<ResourceLocation, JsonElement> objects) {
         List<WorkerProfileRegistry.Entry> loaded = new ArrayList<>();
         for (Map.Entry<ResourceLocation, JsonElement> entry : objects.entrySet()) {
             try {

@@ -8,7 +8,7 @@ import net.steampn.createhorsepower.content.ProfileJson;
 import net.minecraft.server.packs.resources.*;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.Mob;
-import net.steampn.createhorsepower.platform.CHPApi;
+import net.steampn.createhorsepower.CHPConstants;
 
 /** Whole-file datapack replacement. Absent fields retain per-machine defaults. */
 public record MachineRules(float radius, float speed, float torque, int slots, float health,
@@ -51,7 +51,9 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
             "workload", "min", "max", "required");
 
     private static volatile Pair current = new Pair(parse(false, new JsonObject()), parse(true, new JsonObject()));
-    private record Pair(MachineRules crank, MachineRules gin) {}
+    record Pair(MachineRules crank, MachineRules gin) {
+        void publish() { current = this; }
+    }
     public static MachineRules gin() { return current.gin; }
     public static MachineRules forMachine(boolean gin) { return gin ? current.gin : current.crank; }
 
@@ -64,7 +66,13 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
         var item = ResourceLocation.tryParse(ProfileJson.string(data, "food", "minecraft:wheat"));
         if (item == null || item.getPath().isEmpty() || item.toString().equals("minecraft:air"))
             throw new IllegalArgumentException("Invalid food ID");
-        int slots = gin ? count(data,"slots",4,1,4) : 1;
+        // Shared profiles may supply Gin settings on a Crank. Validate their
+        // types before keeping the single slot and worker-defined radius.
+        int slots = gin ? count(data, "slots", 4, 1, 4) : 1;
+        if (!gin) {
+            ProfileJson.integer(data, "slots", 1);
+            if (data.has("radius")) ProfileJson.number(data.get("radius"), "radius");
+        }
         var weights = new java.util.ArrayList<Float>();
         if (data.has("weights")) for (var value : data.getAsJsonArray("weights")) {
             float w = ProfileJson.number(value, "weights");
@@ -133,12 +141,16 @@ public record MachineRules(float radius, float speed, float torque, int slots, f
     }
 
     public static final class Loader extends SimpleJsonResourceReloadListener {
-        public Loader() { super(new Gson(), "createhorsepower/machines"); }
+        static final String DIRECTORY = "createhorsepower/machines";
+        public Loader() { super(new Gson(), DIRECTORY); }
         @Override protected void apply(Map<ResourceLocation, JsonElement> data, ResourceManager manager, ProfilerFiller profiler) {
-            current = new Pair(read(data, false), read(data, true));
+            decode(data).publish();
         }
-        private MachineRules read(Map<ResourceLocation, JsonElement> data, boolean gin) {
-            var id = CHPApi.modId(gin ? "horse_gin" : "horse_crank");
+        static Pair decode(Map<ResourceLocation, JsonElement> data) {
+            return new Pair(read(data, false), read(data, true));
+        }
+        private static MachineRules read(Map<ResourceLocation, JsonElement> data, boolean gin) {
+            var id = ResourceLocation.tryParse(CHPConstants.MODID + (gin ? ":horse_gin" : ":horse_crank"));
             try {
                 return parse(gin, data.getOrDefault(id, new JsonObject()).getAsJsonObject());
             } catch (RuntimeException ex) {

@@ -24,6 +24,21 @@ class AttachmentProfileReloadListenerTest {
         }
     }
 
+    @Test void selectorsRequireFlatArraysOfResourceIdStrings() {
+        for (String key : List.of("items", "item_tags", "workers", "worker_tags", "machines")) {
+            String prefix = key.equals("items") ? "{" : "{items:['minecraft:lead'],";
+            var scalar = assertThrows(IllegalStateException.class,
+                    () -> parseAll("example:broken", prefix + key + ":'minecraft:lead'}"));
+            assertTrue(scalar.getMessage().contains(key + " must be an array"));
+            for (String value : List.of("['minecraft:lead']", "null", "false", "4", "{}", "'bad id'")) {
+                String json = prefix + key + ":['minecraft:saddle'," + value + "]}";
+                var error = assertThrows(IllegalStateException.class, () -> parseAll("example:broken", json), json);
+                assertTrue(error.getMessage().contains("example:broken"));
+                assertTrue(error.getMessage().contains(key + "[1]"), error.getMessage());
+            }
+        }
+    }
+
     @AfterEach
     void clearRegistry() {
         AttachmentProfileRegistry.replace(List.of());
