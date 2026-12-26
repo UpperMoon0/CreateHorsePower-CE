@@ -250,7 +250,7 @@ public final class SableGameTests {
         var cow = attach(h, pos, BlockRegister.HARNESS.get(), 0);
         // A blocked arm releases the AI lease. Keep random vanilla strolls
         // from walking around the wall while the arm waits for its retry.
-        cow.setNoAi(true);
+        cow.removeAllGoals(goal -> true);
         h.runAfterDelay(35, () -> {
             var blocked = MachineSpace.at(level, pos).local(cow.position()).subtract(Vec3.atBottomCenterOf(pos));
             h.assertTrue(gin.occupied() == 1 && gin.getGeneratedSpeed() == 0 && blocked.x > 4 && blocked.z > -.5,
