@@ -9,12 +9,20 @@ Give your Create workshop a living power source. Create Horse Power CE turns eli
 
 Craft the Gin in a 5x5 Mechanical Crafter arrangement. Prepare a safe walking ring with adequate headroom and foundation support, leave the eight base cells clear, and connect a vertical shaft below its center. The visible rigid parts have matching collision and selection outlines. Find exact recipes and setup in the [machine guide](https://github.com/UpperMoon0/CreateHorsePower-CE/blob/main/docs/MACHINES.md).
 
+![Horse Gin above a mechanical press and millstone on a timber platform](https://media.forgecdn.net/attachments/2497/885/gin-workshop-png.png)
+
+*The shaft beneath the Gin turns the large cogwheel, powering the press and millstone below.*
+
 ## Harness your workers
 
 - **Vanilla lead:** attach a leashed animal to either machine.
 - **Work Harness:** right-click an animal and then the machine with the Harness. Provides +10% individual stress capacity (SU), without changing RPM.
 - **Draft Yoke:** attach the same way to the Horse Gin. Provides +15% individual RPM and SU.
 - Release workers with an empty hand. Leads, Harnesses and Yokes have distinct visual tethers; unused Gin arms have no hanging equipment. A normal release returns consumed equipment where its profile allows it.
+
+![Overhead view of four horses yoked to the Gin’s timber sweeps on a stone walking ring](https://media.forgecdn.net/attachments/2497/886/four-horses-png.png)
+
+*Each horse has its own sweep. Keep the full walking ring clear so all four can work together.*
 
 The integrated Ponder tutorials explain both machines, their supports and walking areas, attachments, redstone control and release. Hold W over the Horse Crank, Horse Gin, Work Harness or Draft Yoke in inventory to open them.
 

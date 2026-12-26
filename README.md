@@ -13,6 +13,10 @@ This is an independent, community-maintained fork of [SteamPunkNation/CreateHors
 
 Build a safe circular walking path, attach eligible animals, and connect the output to a Create kinetic network. The Gin is assembled in a 5x5 Mechanical Crafter layout; clear its eight neighboring base cells, give its supports and walking ring room, and connect the vertical shaft below. Its visible rigid structure has matching collision and selection geometry. Exact setup, recipes and clearances are in the [machine guide](docs/MACHINES.md).
 
+![Horse Gin above a mechanical press and millstone on a timber platform](docs/gallery/gin-workshop.png)
+
+*The shaft beneath the Gin turns the large cogwheel, powering the press and millstone below.*
+
 ### Attachments and controls
 
 - **Lead:** attach a leashed animal by clicking the machine; normal vanilla leads work without additional equipment.
@@ -21,6 +25,10 @@ Build a safe circular walking path, attach eligible animals, and connect the out
 - An empty-hand click releases a worker; the Gin releases the nearest loaded worker. Normal survival release returns consumed equipment where its profile allows it. The lead, Harness and Yoke have distinct tether visuals.
 - Right-click with a Create wrench to cycle `HIGH_STOPS`, `HIGH_RUNS` and `IGNORE`. Redstone controls, comparators and Display Links can use the outside faces of the Gin's structural base; its power output remains below the center.
 - Hold W over the Horse Crank, Horse Gin, Work Harness or Draft Yoke in inventory for illustrated Ponder tutorials. Use Engineer's Goggles, optional Jade, a Display Link or diagnostic commands to inspect operation. Jade shows actual per-worker attachment bonuses on both machines; Gin goggles also show those bonuses.
+
+![Overhead view of four horses yoked to the Gin’s timber sweeps on a stone walking ring](docs/gallery/four-horses.png)
+
+*Each horse has its own sweep. Keep the full walking ring clear so all four can work together.*
 
 ### Terrain and worker behavior
 
