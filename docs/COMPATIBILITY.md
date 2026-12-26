@@ -58,15 +58,19 @@ Build the walking floor on the deck, place the machine, then select the animal w
 
 ### Regression coverage
 
-The eight GameTests use real Sable sublevels. A test passes only if the corresponding game state changes as expected.
+The integration suite uses real Sable sublevels. Three failure tests simulate a missing machine, a different arm generation or mismatched equipment at the end of assembly.
 
 | Test | What it checks |
 | --- | --- |
 | `projectedRay` | A projected block and a Gin beam exchange priority when the ray reverses. |
 | `mountedGin`, `mountedCrank` | A player selects a cow and pays for a harness. The worker advances in deck coordinates and generates power. The Gin also checks a short ray ending above the deck and rejection outside reach. |
-| `mountedLead` | A cow stays tethered to the same live vanilla knot and drives the Gin after landing. |
-| `mountedTeam` | Four cows using alternating harnesses and yokes retain four working assignments and balanced positions after landing. |
+| `mountedBeamFilters` | Short beam rays honor disabled projection, ignored plots and predicate filters. Mixed world and plot coordinates work in either direction. |
+| `mountedLead` | Two cows share a vanilla knot. Releasing one after landing leaves the other tethered and generating power. |
+| `blockedDeckResumes` | An obstructed worker stays attached and supplies zero RPM. Removing the wall allows movement and power to resume. |
+| `mountedTeam` | Four cows using alternating harnesses and yokes retain four working assignments at quarter-turn intervals after landing. |
 | `assembleWorkingGin`, `assembleLeashedGin` | A complete, already running Gin transfers to the deck. The original hub disappears, the worker keeps driving, the ownership marker moves and no extra equipment drops. The lead must point to the new knot. |
+| `assemblePendingLead` | A worker loaded from saved data moves before vanilla restores its knot. The lead binds to the new hub and a harnessed partner keeps its unrelated leash. |
+| `missingAssemblyDestination`, `replacedAssemblyDestination`, `mismatchedAssemblyEquipment` | If the original machine disappears without a replacement matching both the arm generation and equipment, the loaded worker recovers its AI and refunds one paid harness, even if recovery runs twice. |
 | `bankedDeck` | A deck starts at a 45-degree bank with angular velocity. Its axis must rotate while the worker advances on the tilted track. |
 
 One Sable 1.2.1 run left a single team member idle after landing while the other three kept supplying power. Repeated team tests and the final matrix run passed. The cause of that intermittent stop remains unconfirmed.

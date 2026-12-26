@@ -167,15 +167,44 @@ public final class WorkerAttachmentControl {
         CHPDiagnostics.event("attachment_marker_cleared", mob.level(), crankPos, crankUuid, mob, "");
     }
 
-    public static void relocate(Mob worker, BlockPos from, BlockPos to, UUID generation) {
-        if (generation == null || !from.equals(markerCrankPos(worker)) || !generation.equals(markerCrankUuid(worker))) return;
+    /** The destination cannot establish its own entitlement. Require the pre-move
+     * reservation, the current mob marker and the copied arm to agree. */
+    record Transfer(BlockPos from, BlockPos to, boolean gin, UUID workerId, UUID generation, AttachmentMode mode) {
+        private boolean owns(ServerLevel level, BlockPos pos) {
+            if (!GinStructure.loaded(level, pos)
+                    || !(level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity machine)
+                    || machine.isRemoved() || machine.isGin() != gin) return false;
+            var arm = machine.engineFor(workerId);
+            return arm.isAssignedWorker(workerId) && generation.equals(arm.crankInstanceUuid())
+                    && mode == arm.attachmentMode();
+        }
+
+        void finish(ServerLevel level) {
+            if (!(level.getEntity(workerId) instanceof Mob worker) || worker.isRemoved()
+                    || !isOwnedBy(worker, from, generation) || owns(level, from)) return;
+            if (owns(level, to) && mode == markerMode(worker)) {
+                relocate(worker, from, to, generation, mode);
+            } else {
+                // A loaded worker will not fire another join event. Let the normal
+                // recovery path recheck ownership and apply the saved refund policy.
+                WorkerRecoveryQueue.enqueue(worker, level);
+            }
+        }
+    }
+
+    private static void relocate(Mob worker, BlockPos from, BlockPos to, UUID generation, AttachmentMode mode) {
         worker.getPersistentData().getCompound(MARKER_KEY).putLong(CRANK_POS_KEY, to.asLong());
         if (from.equals(WorkerActivityControl.markerCrankPos(worker))
                 && generation.equals(WorkerActivityControl.markerCrankUuid(worker))) {
             worker.getPersistentData().getCompound(WorkerActivityControl.MARKER_KEY)
                     .putLong(WorkerActivityControl.CRANK_POS_KEY, to.asLong());
         }
-        if (worker.getLeashHolder() instanceof LeashFenceKnotEntity knot && knot.blockPosition().equals(from)) {
+        if (mode != AttachmentMode.VANILLA_LEASH) return;
+        // The worker can already be indexed while vanilla still holds a saved
+        // knot position. Only migrate the exact source knot in either form.
+        Entity holder = worker.getLeashHolder();
+        if ((holder instanceof LeashFenceKnotEntity knot && knot.blockPosition().equals(from))
+                || (holder == null && hasPersistedCrankKnotLeash(worker, from))) {
             worker.setLeashedTo(LeashFenceKnotEntity.getOrCreateKnot(worker.level(), to), true);
         }
     }
@@ -431,7 +460,7 @@ public final class WorkerAttachmentControl {
             // discarding it when unused does not inspect or force-load the old
             // crank block/chunk. This closes the final ghost-knot path without
             // stealing a live knot that another loaded mob still uses.
-            if (knot.isAlive() && !hasLoadedMobAttachedToKnot(level, knot)) {
+            if (knot.isAlive() && !net.steampn.createhorsepower.utils.CHPUtils.hasLoadedMobAttachedToKnot(level, knot)) {
                 knot.discard();
             }
             return;
@@ -479,18 +508,5 @@ public final class WorkerAttachmentControl {
         }
 
         return false;
-    }
-
-    private static boolean hasLoadedMobAttachedToKnot(ServerLevel level, LeashFenceKnotEntity knot) {
-        // This query only visits currently loaded entities. The generous radius
-        // is intentionally larger than a normal vanilla leash can remain intact,
-        // while still avoiding any block/chunk lookup at the old crank position.
-        return !level.getEntitiesOfClass(
-                Mob.class,
-                MachineSpace.nearby(level, knot.blockPosition(), 32.0D),
-                candidate -> candidate.isAlive()
-                        && candidate.isLeashed()
-                        && candidate.getLeashHolder() == knot
-        ).isEmpty();
     }
 }

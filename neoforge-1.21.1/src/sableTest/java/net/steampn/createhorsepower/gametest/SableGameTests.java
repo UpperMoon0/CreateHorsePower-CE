@@ -216,6 +216,7 @@ public final class SableGameTests {
         var pos = hub(Deck.build(h).launch(false));
         var gin = place(h.getLevel(), pos);
         var cow = attach(h, pos, Items.LEAD, 0);
+        var partner = attach(h, pos, Items.LEAD, 2);
         var knot = cow.getLeashHolder();
         h.assertTrue(knot instanceof net.minecraft.world.entity.decoration.LeashFenceKnotEntity
                 && knot.blockPosition().equals(pos), "Lead did not bind to deck");
@@ -224,7 +225,41 @@ public final class SableGameTests {
         h.runAfterDelay(55, () -> {
             h.assertTrue(knot.isAlive() && cow.getLeashHolder() == knot, "Mounted lead broke");
             h.assertTrue(Math.abs(verify(h, gin, cow).z) > .2, "Leashed cow did not walk");
-            h.succeed();
+            verify(h, gin, partner);
+            h.assertTrue(partner.getLeashHolder() == knot, "Workers did not share the deck knot");
+            gin.engineFor(cow.getUUID()).detachWorker(false);
+            h.runAfterDelay(5, () -> {
+                h.assertTrue(!cow.isLeashed() && gin.occupied() == 1 && knot.isAlive()
+                                && partner.getLeashHolder() == knot,
+                        "Releasing one mounted worker broke the other worker's knot");
+                verify(h, gin, partner);
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "kinetic_network", timeoutTicks = 120)
+    public static void blockedDeckResumes(GameTestHelper h) throws ReflectiveOperationException {
+        var pos = hub(Deck.build(h).launch(false));
+        var level = h.getLevel();
+        var gin = place(level, pos);
+        // The default positive shaft speed moves the east worker toward -Z.
+        var wall = BlockPos.betweenClosedStream(pos.offset(4, 0, -2), pos.offset(5, 1, -1))
+                .map(BlockPos::immutable).toList();
+        for (var cell : wall) level.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
+        var cow = attach(h, pos, BlockRegister.HARNESS.get(), 0);
+        // A blocked arm releases the AI lease. Keep random vanilla strolls
+        // from walking around the wall while the arm waits for its retry.
+        cow.setNoAi(true);
+        h.runAfterDelay(35, () -> {
+            var blocked = MachineSpace.at(level, pos).local(cow.position()).subtract(Vec3.atBottomCenterOf(pos));
+            h.assertTrue(gin.occupied() == 1 && gin.getGeneratedSpeed() == 0 && blocked.x > 4 && blocked.z > -.5,
+                    "Worker crossed a solid deck wall or kept generating while blocked " + blocked + " rpm=" + gin.getGeneratedSpeed());
+            for (var cell : wall) level.removeBlock(cell, false);
+            h.runAfterDelay(35, () -> {
+                h.assertTrue(verify(h, gin, cow).z < -1, "Worker failed to resume after wall removal");
+                h.succeed();
+            });
         });
     }
 
@@ -239,9 +274,15 @@ public final class SableGameTests {
         // require real power and movement after landing.
         h.runAfterDelay(55, () -> {
             h.assertTrue(gin.occupied() == 4, "Team size changed");
-            Vec3 sum = Vec3.ZERO;
-            for (var cow : team) sum = sum.add(verify(h, gin, cow));
-            h.assertTrue(sum.length() < .5 && Math.abs(verify(h, gin, team[0]).z) > .2, "Team lost phase");
+            // Opposing pairs can sum to zero even if two workers occupy the same slot.
+            var first = verify(h, gin, team[0]);
+            h.assertTrue(Math.abs(first.z) > .2, "Team did not advance");
+            for (int i = 1; i < team.length; i++) {
+                var expected = first.yRot((float) (i * Math.PI / 2));
+                var actual = verify(h, gin, team[i]);
+                h.assertTrue(expected.subtract(actual).horizontalDistance() < .5,
+                        "Team lost quarter-turn spacing at " + i + " expected " + expected + " actual " + actual);
+            }
             h.succeed();
         });
     }

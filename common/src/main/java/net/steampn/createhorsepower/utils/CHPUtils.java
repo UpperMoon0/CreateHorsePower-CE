@@ -11,6 +11,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
 import net.steampn.createhorsepower.content.stats.WorkerStats;
+import net.steampn.createhorsepower.blocks.crank.MachineSpace;
 import net.steampn.createhorsepower.platform.CHPApi;
 import net.steampn.createhorsepower.platform.DeferredDetachStore;
 
@@ -73,7 +74,7 @@ public class CHPUtils {
 
         return !level.getEntitiesOfClass(
                 Mob.class,
-                net.steampn.createhorsepower.blocks.crank.MachineSpace.nearby(level, pos, WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
+                MachineSpace.nearby(level, pos, WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
                 mob -> mob.isAlive() && mob.isLeashed() && mob.getLeashHolder() == knot.get()
         ).isEmpty();
     }
@@ -123,7 +124,7 @@ public class CHPUtils {
         getKnot(level, pos).ifPresent(knot -> {
             List<Mob> mobs = level.getEntitiesOfClass(
                     Mob.class,
-                    net.steampn.createhorsepower.blocks.crank.MachineSpace.nearby(level, pos, WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
+                    MachineSpace.nearby(level, pos, WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
                     mob -> mob.getLeashHolder() == knot
             );
             for (Mob mob : mobs) {
@@ -143,10 +144,11 @@ public class CHPUtils {
         return holder instanceof LeashFenceKnotEntity knot && knot.blockPosition().equals(pos);
     }
 
-    private static boolean hasLoadedMobAttachedToKnot(Level level, LeashFenceKnotEntity knot) {
+    /** Only query loaded workers in world space, even when their knot is stored on a plot. */
+    public static boolean hasLoadedMobAttachedToKnot(Level level, LeashFenceKnotEntity knot) {
         return !level.getEntitiesOfClass(
                 Mob.class,
-                knot.getBoundingBox().inflate(32.0D),
+                MachineSpace.nearby(level, knot.blockPosition(), 32.0D),
                 mob -> mob.isAlive() && mob.isLeashed() && mob.getLeashHolder() == knot
         ).isEmpty();
     }

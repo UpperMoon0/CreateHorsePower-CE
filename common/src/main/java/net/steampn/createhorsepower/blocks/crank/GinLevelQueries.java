@@ -36,7 +36,7 @@ public interface GinLevelQueries extends LevelAccessor {
             // Forge 1.20.1 cannot inject into interface methods and has no Sable builds.
             // NeoForge compares parts inside each traversal, before projection.
             if (this instanceof GinSpatialIndex.PerTraversal)
-                return MachineSpace.includeOverhang((Level) this, context.getFrom(), context.getTo(), hit);
+                return MachineSpace.includeOverhang((Level) this, context, hit);
             return GinSpatialIndex.clip((Level) this, context.getFrom(), context.getTo(), hit);
         } finally {
             GinSpatialIndex.endClip(previous);

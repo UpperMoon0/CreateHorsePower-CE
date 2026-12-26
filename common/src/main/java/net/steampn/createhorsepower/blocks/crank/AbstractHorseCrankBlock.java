@@ -95,7 +95,9 @@ public abstract class AbstractHorseCrankBlock extends KineticBlock implements IC
 
     @Override
     public void onRemove(BlockState pState, Level pLevel, BlockPos pPos, BlockState pNewState, boolean pIsMoving) {
-        if (!GinStructure.moving(pLevel, pPos) && (!gin || !pLevel.restoringBlockSnapshots) && pState.getBlock() != pNewState.getBlock() && pLevel.getBlockEntity(pPos) instanceof AbstractHorseCrankBlockEntity be) {
+        if ((!gin || !pLevel.restoringBlockSnapshots) && pState.getBlock() != pNewState.getBlock()
+                && pLevel.getBlockEntity(pPos) instanceof AbstractHorseCrankBlockEntity be
+                && !GinStructure.moving(pLevel, pPos, be)) {
             be.onCrankRemoved();
         }
         if (gin && pState.getBlock() != pNewState.getBlock()) GinStructure.cleanup(pLevel, pPos);

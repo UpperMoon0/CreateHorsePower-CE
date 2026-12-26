@@ -191,11 +191,28 @@ if (providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()) {
     }
 }
 
+if (networkRole.isPresent()) {
+    tasks.matching { it.name == 'runClient' }.configureEach {
+        def role = networkRole.get()
+        def latest = project.file("build/sable-network/${role}/logs/latest.log")
+        def markers = role == 'host' ? ['CHP_NETWORK_READY', 'CHP_NETWORK_HOST_PASS'] :
+                ['CHP_NETWORK_MOVING', 'CHP_NETWORK_PASS detached']
+        def previousTimestamp = 0L
+        doFirst { previousTimestamp = latest.lastModified() }
+        doLast {
+            def log = latest.isFile() ? latest.getText('UTF-8') : ''
+            if (latest.lastModified() == previousTimestamp || !markers.every { log.contains(it) }) {
+                throw new GradleException("Incomplete Sable network probe for ${role}. See ${latest}")
+            }
+        }
+    }
+}
+
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     if (sableJar.isPresent()) {
         // Some loader errors exit with status zero before any tests are discovered.
         def latest = project.file(sableRun + '/logs/latest.log')
-        def expected = aeroJar.isPresent() ? 9 : 8
+        def expected = aeroJar.isPresent() ? 15 : 14
         def previousTimestamp = 0L
         doFirst { previousTimestamp = latest.lastModified() }
         doLast {

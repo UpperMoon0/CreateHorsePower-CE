@@ -2,20 +2,23 @@ package net.steampn.createhorsepower.blocks.crank;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-
-import java.lang.reflect.Method;
-import java.lang.reflect.Constructor;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.util.function.Predicate;
 
 /** Blocks live in plot coordinates. Entities and player eyes live in world coordinates.
  * Resolve the current pose per operation, never retain a sublevel across ticks. */
 public final class MachineSpace {
     private static final MachineSpace WORLD = new MachineSpace(null);
     private static final Companion API = Companion.load();
+    private static final ClipApi CLIP = API == null ? null : ClipApi.load();
     private final Object pose;
 
     private MachineSpace(Object pose) {
@@ -50,9 +53,17 @@ public final class MachineSpace {
     /** Sable culls a plot when a short ray only crosses the part of a beam
      * outside its block bounds. Compare those extra hits in world distance,
      * preserving the native result (and its plot coordinates) on ties. */
-    static BlockHitResult includeOverhang(Level level, Vec3 from, Vec3 to, BlockHitResult hit) {
-        if (API == null || !GinSpatialIndex.hasOwners(level) || at(level, BlockPos.containing(from)).mounted())
-            return hit;
+    @SuppressWarnings("unchecked")
+    static BlockHitResult includeOverhang(Level level, ClipContext context, BlockHitResult hit) {
+        if (CLIP == null || !GinSpatialIndex.hasOwners(level) || !CLIP.context.isInstance(context)
+                || (boolean) invoke(CLIP.noProjection, context)) return hit;
+
+        // Either endpoint may originate in a plot. Sable normalizes them
+        // independently before tracing, using the current picking pose.
+        Vec3 from = CLIP.project(level, context.getFrom());
+        Vec3 to = CLIP.project(level, context.getTo());
+        Object ignored = invoke(CLIP.ignored, context);
+        var skip = (Predicate<Object>) invoke(CLIP.predicate, context);
         AABB region = new AABB(from, to).inflate(GinHitboxes.MAX_EXTENT + 5);
         Iterable<?> plots;
         try {
@@ -61,14 +72,15 @@ public final class MachineSpace {
             throw new IllegalStateException("Sable bounds construction failed", failure);
         }
         double distance = hit.getType() == HitResult.Type.MISS ? Double.POSITIVE_INFINITY
-                : from.distanceToSqr(at(level, hit.getBlockPos()).world(hit.getLocation()));
+                : from.distanceToSqr(CLIP.project(level, hit.getLocation()));
         for (var plot : plots) {
-            var space = new MachineSpace(invoke(API.pose, plot));
+            if (plot == ignored || (skip != null && skip.test(plot))) continue;
+            var space = CLIP.space(level, plot);
             var start = space.local(from);
             var end = space.local(to);
             var miss = BlockHitResult.miss(end, hit.getDirection(), BlockPos.containing(end));
             var part = GinSpatialIndex.clip(level, start, end, miss);
-            if (part == miss) continue;
+            if (part == miss || invoke(API.containing, API.helper, level, part.getBlockPos()) != plot) continue;
             double candidate = start.distanceToSqr(part.getLocation());
             if (candidate < distance - 1e-7) {
                 hit = part;
@@ -76,6 +88,34 @@ public final class MachineSpace {
             }
         }
         return hit;
+    }
+
+    // Keep optional picking extensions separate from the physics API. If a
+    // future release changes its filters, defer to native picking entirely.
+    private record ClipApi(Class<?> context, Method noProjection, Method ignored, Method predicate, Method pose) {
+        static ClipApi load() {
+            try {
+                var context = Class.forName("dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension");
+                var provider = Class.forName("dev.ryanhcode.sable.mixinterface.clip_overwrite.LevelPoseProviderExtension");
+                var plot = Class.forName("dev.ryanhcode.sable.sublevel.SubLevel");
+                return new ClipApi(context, context.getMethod("sable$doNotProject"),
+                        context.getMethod("sable$getIgnoredSubLevel"), context.getMethod("sable$getSubLevelIgnoring"),
+                        provider.getMethod("sable$getPose", plot));
+            } catch (ReflectiveOperationException incompatible) {
+                com.mojang.logging.LogUtils.getLogger().warn("Unsupported Sable picking API", incompatible);
+                return null;
+            }
+        }
+
+        MachineSpace space(Level level, Object plot) {
+            return new MachineSpace(pose.getDeclaringClass().isInstance(level)
+                    ? invoke(pose, level, plot) : invoke(API.pose, plot));
+        }
+
+        Vec3 project(Level level, Vec3 point) {
+            Object plot = invoke(API.containing, API.helper, level, BlockPos.containing(point));
+            return plot == null ? point : space(level, plot).world(point);
+        }
     }
 
     // Sable bundles different versions of its companion library. Only bind its

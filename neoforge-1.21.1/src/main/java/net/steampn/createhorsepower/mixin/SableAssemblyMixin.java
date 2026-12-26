@@ -4,11 +4,9 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.Mob;
 import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlock;
 import net.steampn.createhorsepower.blocks.crank.AbstractHorseCrankBlockEntity;
 import net.steampn.createhorsepower.blocks.crank.GinStructure;
-import net.steampn.createhorsepower.blocks.crank.WorkerAttachmentControl;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -43,14 +41,6 @@ public abstract class SableAssemblyMixin {
             var target = (BlockPos) transform.getClass().getMethod("apply", BlockPos.class).invoke(transform, pos);
             machines.put(pos, target);
         }
-        GinStructure.movingTogether(level, machines.keySet(), () -> original.call(level, transform, cells));
-        machines.forEach((from, to) -> {
-            if (!(level.getBlockEntity(to) instanceof AbstractHorseCrankBlockEntity moved)) return;
-            for (var arm : moved.diagnosticArms()) {
-                var id = arm.getWorkerUuid();
-                if (id != null && level.getEntity(id) instanceof Mob worker)
-                    WorkerAttachmentControl.relocate(worker, from, to, arm.crankInstanceUuid());
-            }
-        });
+        GinStructure.movingTogether(level, machines, () -> original.call(level, transform, cells));
     }
 }

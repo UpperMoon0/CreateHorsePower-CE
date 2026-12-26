@@ -31,6 +31,7 @@ public final class SableNetworkProbe {
     private static final Path MOVING = Path.of("../moving");
     private static final Path DONE = Path.of("../done");
     private static final BlockPos CENTER = new BlockPos(8, 90, 8);
+    private static volatile net.minecraft.server.MinecraftServer activeServer;
     private static volatile AbstractHorseCrankBlockEntity serverGin;
     private static boolean started, released;
     private static int ticks;
@@ -57,12 +58,14 @@ public final class SableNetworkProbe {
                         // Disposable integrated test world. No LAN broadcast or public bind.
                         server.setUsesAuthentication(false);
                         server.getConnection().startTcpServerListener(InetAddress.getByName("127.0.0.1"), 35492);
+                        activeServer = server;
                         LogUtils.getLogger().info("CHP_NETWORK_READY");
                     } catch (Exception ex) {
                         throw new IllegalStateException(ex);
                     }
                 });
             }
+            if (activeServer != server) return;
             if (serverGin == null) {
                 server.execute(() -> {
                     if (serverGin != null || server.getPlayerCount() != 2) return;
@@ -75,7 +78,8 @@ public final class SableNetworkProbe {
             } else if (!released && Files.exists(MOVING)) {
                 released = true;
                 server.execute(() -> serverGin.engine().detachWorker(false));
-            } else if (Files.exists(DONE)) {
+            } else if (released && Files.exists(DONE)) {
+                LogUtils.getLogger().info("CHP_NETWORK_HOST_PASS");
                 mc.stop();
             }
         } else if (Files.exists(FIXTURE)) {
