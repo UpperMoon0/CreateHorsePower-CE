@@ -99,8 +99,6 @@ This is a multi-platform Gradle workspace. Shared logic is in `common/`; loader 
 
 On Windows use `gradlew.bat` in place of `./gradlew`. Jars are generated in the appropriate loader project's `build/libs/`; the mod version is defined in the root `gradle.properties` and supported dependency versions are maintained in loader project metadata.
 
-CI runs through [central NsTut-CICD Jenkins](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce). The reviewed pipeline runs both loader GameTests, real KubeJS semantic checks, Icy's Better Horses, Create: Bionics, DragN's Overhauled Livestock and Create Tiers integration, and isolated restart probes before creating a verifiable release bundle. Releases are requested explicitly through the central host-only publisher; source pushes do not upload JARs. Real server integration acceptance does **not** substitute for multiplayer graphical-client testing.
-
 ## Credits, license and support
 
 Original concept and mod by SteamPunkNation. Community Edition is maintained by UpperMoon0 with contributions from the community.

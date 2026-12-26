@@ -31,7 +31,7 @@ Run the repository's **ordinary no-Bionics builds and GameTests** for both suppo
 
 **Server-side multipart tests are not client acceptance.** Real client raycasting, target hitbox selection, end-to-end interaction packets, render/animation results, and survival/creative behavior in multiplayer require separate client + dedicated-server evidence. Do not report those as verified merely because the headless GameTests are green.
 
-The [central Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce) invokes the [acceptance runner](../tools/jenkins_horsepower.py) for both loader lanes. Check actual dependency pins, source-versus-published-binary provenance, and the exact-head build receipts before preparing a release. Historical integration evidence remains in [PR #31](https://github.com/UpperMoon0/CreateHorsePower-CE/pull/31).
+The build pipeline invokes the [acceptance runner](../tools/jenkins_horsepower.py) for both loader lanes. Check actual dependency pins, source-versus-published-binary provenance, and the exact-head build receipts before preparing a release. Historical integration evidence remains in [PR #31](https://github.com/UpperMoon0/CreateHorsePower-CE/pull/31).
 
 ## Replete on NeoForge
 

@@ -37,7 +37,7 @@ Inherited movement speed contributes to mechanical RPM, and max health to stress
 
 ## Loader and compatibility limits
 
-CE provides supported **Forge and NeoForge builds**, not an arbitrary cross-loader jar. Do not mix their mod artifacts. Breed IDs added or changed upstream may require a pack-authored worker profile and a new compatibility check. Concurrent cart, wagon and crank controllers are intentionally excluded. Consult the [central Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce), its exact-head acceptance evidence, and the current loader build configuration before claiming a particular third-party binary has been verified.
+CE provides supported **Forge and NeoForge builds**, not an arbitrary cross-loader jar. Do not mix their mod artifacts. Breed IDs added or changed upstream may require a pack-authored worker profile and a new compatibility check. Concurrent cart, wagon and crank controllers are intentionally excluded.
 
 ## Reproducible verification
 

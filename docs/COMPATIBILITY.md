@@ -1,6 +1,6 @@
 # Feature Compatibility Matrix
 
-This matrix describes supported loader **families**, not a promise that every upstream dependency release is compatible. "Full" means the documented behavior is implemented for that loader, subject to the dependencies selected for each CE release. See the [release history](../changelog/) and [central Jenkins pipeline](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce) for exact supported artifacts and verified builds.
+This matrix describes supported loader **families**, not a promise that every upstream dependency release is compatible. "Full" means the documented behavior is implemented for that loader, subject to the dependencies selected for each CE release. See the [release history](../changelog/) for exact supported artifacts and verified builds.
 
 | Feature | NeoForge | Forge |
 |---|---|---|
@@ -41,9 +41,9 @@ This matrix describes supported loader **families**, not a promise that every up
 
 TerraFirmaCraft is never a required runtime dependency. CE only activates its built-in TFC defaults for registry IDs that actually exist. Those defaults are shared bundled fallbacks rather than NeoForge Data Map entries; shared worker JSON can override them on both loaders, with KubeJS providing additional layers on both loaders and Data Maps available on NeoForge only, according to documented precedence.
 
-The [historical validation record](VALIDATION-1.3.md) describes earlier event smoke probes. The [semantic fixture](examples/kubejs_semantic/README.md) exercises real registration, cancellation and output changes; graphical Ponder is verified separately using the actual client. The [optional integration acceptance guide](OPTIONAL-INTEGRATION-ACCEPTANCE.md) identifies exact tested DragN and Create Tiers dependencies and fixture limitations.
+The [semantic fixture](examples/kubejs_semantic/README.md) exercises real registration, cancellation and output changes; graphical Ponder is verified separately using the actual client. The [optional integration acceptance guide](OPTIONAL-INTEGRATION-ACCEPTANCE.md) identifies exact tested DragN and Create Tiers dependencies and fixture limitations.
 
-Rule: advertise a feature as supported for a loader only when the implementation and relevant tests justify it. Use the loader build configurations and [central CI](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce) receipts to establish release-specific verification and pinned dependencies; the [versioned release notes](../changelog/) describe player-facing changes. Real server-side checks do not imply successful graphical-client multiplayer interaction or visual QA.
+Rule: advertise a feature as supported for a loader only when the implementation and relevant tests justify it. Use the loader build configurations to establish release-specific verification and pinned dependencies; the [versioned release notes](../changelog/) describe player-facing changes. Real server-side checks do not imply successful graphical-client multiplayer interaction or visual QA.
 
 ## Sable on Minecraft 1.21.1
 
