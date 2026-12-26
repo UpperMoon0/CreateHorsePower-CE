@@ -58,7 +58,7 @@ Build the walking floor on the deck, place the machine, then select the animal w
 
 The server tests assemble a deck with Sable, place a Gin or Crank on it, attach a cow through the equipment interaction, and check its movement and generated speed. They also check that the nearer of a projected block and a Gin beam wins, and that brief rays ending above the deck respect player reach. These tests cover a short fall. They do not establish sustained operation on steeply tilted craft, transfers of running machines during assembly, multiplayer latency, or every add-on that uses Sable.
 
-For a local regression run with the repository's default Create version, pass a matching NeoForge Sable jar to Gradle. The test classes and Sable jar stay out of the release artifact.
+For a local regression run with the repository's default Create version, pass a matching NeoForge Sable jar to Gradle. For the older group, also pass `-Pcreate_version=6.0.9-215`. The test classes and Sable jar stay out of the release artifact.
 
 ```sh
 ./gradlew :neoforge-1.21.1:runGameTestServer -PchpSableJar=/path/to/sable.jar
