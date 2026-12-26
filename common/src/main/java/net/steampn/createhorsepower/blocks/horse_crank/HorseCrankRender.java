@@ -29,6 +29,7 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
         net.steampn.createhorsepower.client.ponders.PonderPlaybackProbe.spindleRendered(be);
         var model = new Assembly(pose, buffers.getBuffer(RenderType.solid()), be.getBlockState(), light);
         var origin = Vec3.atBottomCenterOf(be.getBlockPos());
+        var space = net.steampn.createhorsepower.blocks.crank.MachineSpace.at(be.getLevel(), be.getBlockPos());
         var preview = net.steampn.createhorsepower.client.ponders.PonderSweepPreview.get(be);
         if (!be.isGin()) {
             var worker = preview == null ? be.sweepWorker(0) : preview.worker(0);
@@ -37,7 +38,7 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
                 var appearance = GinAttachmentAppearance.of(mode);
                 if (appearance.leatherTraces() > 0) {
                     // Fixed crank housing to worker's shoulders, with no fake vanilla knot.
-                    Vec3 relative = worker.getPosition(ticks).subtract(origin);
+                    Vec3 relative = space.local(worker.getPosition(ticks)).subtract(origin);
                     double bearing = Math.atan2(relative.z, relative.x);
                     Vec3 local = relative.yRot((float) bearing);
                     double shoulder = 16 * (local.y + worker.getBbHeight() * .78);
@@ -75,7 +76,7 @@ public class HorseCrankRender extends KineticBlockEntityRenderer<HorseCrankTileE
             if (worker != null) {
                 var mode = preview == null ? be.sweepAttachmentMode(i) : preview.mode(i);
                 var appearance = GinAttachmentAppearance.of(mode);
-                var local = worker.getPosition(ticks).subtract(origin).yRot((float) (angle + i * Math.PI / 2));
+                var local = space.local(worker.getPosition(ticks)).subtract(origin).yRot((float) (angle + i * Math.PI / 2));
                 double shoulder = 16 * (local.y + worker.getBbHeight() * .78);
                 // Vanilla lead uses the actual native rope renderer with its endpoint
                 // redirected to this arm. Do not draw a duplicate trace or crossbar.

@@ -94,7 +94,7 @@ public abstract class AbstractHorseCrankBlockEntity extends GeneratingKineticBlo
         for (int i = 0; i < 4; i++) {
             var worker = physicalSweepWorker(i);
             if (worker == null || (anchored && !sweepMoving(i))) continue;
-            var relative = worker.getPosition(partialTick).subtract(origin);
+            var relative = MachineSpace.at(worker.level(), getBlockPos()).local(worker.getPosition(partialTick)).subtract(origin);
             angle = Math.atan2(relative.z, relative.x) - i * Math.PI / 2;
             anchored = true;
             if (sweepMoving(i)) break;

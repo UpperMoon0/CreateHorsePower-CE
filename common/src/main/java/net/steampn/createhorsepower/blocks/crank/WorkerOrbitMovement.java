@@ -4,6 +4,7 @@ import net.minecraft.world.entity.Mob;
 import net.steampn.createhorsepower.content.path.PathEvaluator;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
@@ -50,6 +51,44 @@ public final class WorkerOrbitMovement {
                 centerZ + radius * Math.sin(newAngle), centerX, centerZ, radius);
     }
 
+    /** Sweep in both frames. The plot owns the track and its walls, while
+     * nearby world blocks and entities can also obstruct a moving deck. */
+    static boolean mountedStep(Mob mob, MachineSpace space, BlockPos hub, float radius, double angle, boolean apply) {
+        Vec3 origin = Vec3.atBottomCenterOf(hub);
+        Vec3 start = space.local(mob.position());
+        Vec3 end = origin.add(radius * Math.cos(angle), 0, radius * Math.sin(angle));
+        Vec3 worldEnd = space.world(end);
+        Vec3 delta = worldEnd.subtract(mob.position());
+        double distance = delta.length();
+        if (!Double.isFinite(distance) || distance > 32 || Math.abs(start.y - origin.y) > 1) return false;
+
+        int steps = Math.max(1, (int) Math.ceil(distance * 4));
+        Vec3 step = delta.scale(1.0 / steps);
+        Vec3 localStep = end.subtract(start).scale(1.0 / steps);
+        boolean joining = Math.abs(Math.hypot(start.x - origin.x, start.z - origin.z) - radius) > .125;
+        for (int i = 0; i < steps; i++) {
+            Vec3 sample = start.add(localStep.scale(i + 1));
+            if ((!joining || i + 1 == steps) && !PathEvaluator.supportsWorkerFootprint(
+                    mob.level(), sample.x, origin.y, sample.z, mob.getBbWidth())) return false;
+            var localBox = mob.getBoundingBox().move(start.subtract(mob.position()))
+                    .move(localStep.x * i, origin.y - start.y, localStep.z * i)
+                    .expandTowards(localStep.x, 0, localStep.z);
+            var worldBox = mob.getBoundingBox().move(step.scale(i)).expandTowards(step);
+            if (!mob.level().noCollision(mob, localBox) || !mob.level().noCollision(mob, worldBox)) return false;
+        }
+        if (!apply) return true;
+        mob.teleportTo(worldEnd.x, worldEnd.y, worldEnd.z);
+        if (mob.position().distanceToSqr(worldEnd) > MIN_MOVEMENT_SQUARED) return false;
+        if (delta.horizontalDistanceSqr() > MIN_MOVEMENT_SQUARED) {
+            float yaw = yawFromMovement(delta.x, delta.z);
+            mob.setYRot(yaw);
+            mob.setYHeadRot(yaw);
+            mob.setYBodyRot(yaw);
+        }
+        if (mob instanceof Horse horse && horse.isEating()) horse.setEating(false);
+        return true;
+    }
+
     private static double trackLift(Mob mob) {
         double gap = Math.ceil(mob.getY()) - mob.getY();
         if (gap <= 0 || gap > 0.1875D) return 0;
@@ -65,6 +104,9 @@ public final class WorkerOrbitMovement {
         double radialDistance = Math.hypot(oldX - centerX, oldZ - centerZ);
         boolean joiningRing = Math.abs(radialDistance - radius) > 0.125D;
         double distance = Math.hypot(deltaX, deltaZ);
+        // A stale attachment or mismatched coordinate space must never cause
+        // unbounded sampling or a long-distance teleport.
+        if (!Double.isFinite(distance) || distance > 32) return false;
         // Always sweep the worker's actual bounding box over every part of
         // the displacement, not only its final landing. A destination-only
         // test permits teleporting through walls, fences or other workers.

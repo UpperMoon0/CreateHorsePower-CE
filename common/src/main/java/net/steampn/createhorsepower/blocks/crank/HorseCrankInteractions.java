@@ -19,7 +19,6 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.steampn.createhorsepower.content.crank.RedstoneMode;
 import net.steampn.createhorsepower.content.stats.WorkerResolver;
 import net.steampn.createhorsepower.platform.CHPApi;
@@ -83,7 +82,7 @@ public final class HorseCrankInteractions {
             }
         }
         // Covers legacy orphan-knot cleanup without a BE worker UUID as well.
-        return level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(
+        return level.getEntitiesOfClass(Mob.class, MachineSpace.nearby(level, pos,
                 net.steampn.createhorsepower.content.stats.WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
                 mob -> CHPUtils.isLeashedToKnotAt(mob, pos)).stream().allMatch(
                 mob -> net.steampn.createhorsepower.compat.IcyBetterHorses.mayAttach(mob, player.getUUID()));
@@ -250,7 +249,7 @@ public final class HorseCrankInteractions {
     }
 
     private static List<Mob> playerLeashedWorkers(Level level, BlockPos pos, Player player) {
-        return level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(7.0D),
+        return level.getEntitiesOfClass(Mob.class, MachineSpace.nearby(level, pos, 7.0D),
                 mob -> mob.isLeashed() && mob.getLeashHolder() == player);
     }
 
@@ -410,7 +409,7 @@ public final class HorseCrankInteractions {
                 || !machine.supportsAttachmentRadius(attachment.maxWorkingRadius())
                 || !attachment.supportsMachine(machine.id())
                 || mob.level() != level || !mob.isAlive() || mob.isRemoved() || server.getEntity(mob.getUUID()) != mob
-                || !new AABB(pos).inflate(7.0D).intersects(mob.getBoundingBox())
+                || !MachineSpace.nearby(level, pos, 7.0D).intersects(mob.getBoundingBox())
                 || !attachment.supportsWorker(mob)
                 || !net.steampn.createhorsepower.compat.IcyBetterHorses.mayAttach(mob, player.getUUID())
                 || target.engineFor(mob.getUUID()).isAssignedWorker(mob.getUUID())
@@ -427,7 +426,7 @@ public final class HorseCrankInteractions {
                 return Outcome.FAIL;
         } else {
             if (AttachmentSelection.hasSelection(player, attachmentStack, attachment)) return Outcome.FAIL;
-            var currentWorkers = level.getEntitiesOfClass(Mob.class, new AABB(pos).inflate(7.0D),
+            var currentWorkers = level.getEntitiesOfClass(Mob.class, MachineSpace.nearby(level, pos, 7.0D),
                     candidate -> candidate.isLeashed() && candidate.getLeashHolder() == player);
             if (currentWorkers.size() != 1 || currentWorkers.get(0) != mob) return Outcome.FAIL;
         }

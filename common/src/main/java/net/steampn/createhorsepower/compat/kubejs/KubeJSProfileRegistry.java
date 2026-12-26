@@ -18,6 +18,13 @@ public final class KubeJSProfileRegistry {
     private static final Map<ResourceLocation, PathStats> PATH_BLOCK_PROFILES = new ConcurrentHashMap<>();
     private static final List<Map.Entry<TagKey<Block>, PathStats>> PATH_TAG_PROFILES = new CopyOnWriteArrayList<>();
 
+    static ResourceLocation profileId(String kind, String value) {
+        var id = value == null ? null : ResourceLocation.tryParse(value);
+        if (id == null || id.getPath().isEmpty())
+            throw new IllegalArgumentException("Invalid " + kind + " ID '" + value + "'");
+        return id;
+    }
+
     public static void registerWorker(ResourceLocation id, WorkerStats stats) {
         WORKER_PROFILES.put(id, stats);
     }

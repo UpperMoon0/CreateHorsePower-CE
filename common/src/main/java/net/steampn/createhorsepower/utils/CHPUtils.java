@@ -73,7 +73,7 @@ public class CHPUtils {
 
         return !level.getEntitiesOfClass(
                 Mob.class,
-                new AABB(pos).inflate(WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
+                net.steampn.createhorsepower.blocks.crank.MachineSpace.nearby(level, pos, WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
                 mob -> mob.isAlive() && mob.isLeashed() && mob.getLeashHolder() == knot.get()
         ).isEmpty();
     }
@@ -123,7 +123,7 @@ public class CHPUtils {
         getKnot(level, pos).ifPresent(knot -> {
             List<Mob> mobs = level.getEntitiesOfClass(
                     Mob.class,
-                    new AABB(pos).inflate(WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
+                    net.steampn.createhorsepower.blocks.crank.MachineSpace.nearby(level, pos, WorkerStats.MAX_MOVEMENT_RADIUS + 4.0D),
                     mob -> mob.getLeashHolder() == knot
             );
             for (Mob mob : mobs) {

@@ -34,7 +34,7 @@ public class PathProfilesKubeEvent extends PowerEvent {
     }
 
     public void add(String blockId, Object profile) {
-        ResourceLocation id = java.util.Objects.requireNonNull(ResourceLocation.tryParse(blockId));
+        ResourceLocation id = KubeJSProfileRegistry.profileId("block", blockId);
         KubeJSProfileRegistry.registerPathBlock(id, parseProfile(profile));
     }
 
@@ -61,7 +61,7 @@ public class PathProfilesKubeEvent extends PowerEvent {
     }
 
     public void addTag(String tagId, Object profile) {
-        TagKey<Block> tag = TagKey.create(Registries.BLOCK, java.util.Objects.requireNonNull(ResourceLocation.tryParse(tagId)));
+        TagKey<Block> tag = TagKey.create(Registries.BLOCK, KubeJSProfileRegistry.profileId("block tag", tagId));
         KubeJSProfileRegistry.registerPathTag(tag, parseProfile(profile));
     }
 }

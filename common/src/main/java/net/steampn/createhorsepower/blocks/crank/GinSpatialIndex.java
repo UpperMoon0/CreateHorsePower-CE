@@ -45,6 +45,10 @@ public final class GinSpatialIndex {
         else CLIPPING.set(previous);
     }
 
+    static synchronized boolean hasOwners(Level level) {
+        return LEVELS.containsKey(level) || PENDING.containsKey(level);
+    }
+
     public static synchronized boolean register(AbstractHorseCrankBlockEntity be){
         Level level=be.getLevel();
         if(level==null||!be.isGin()||be.isRemoved())return false;

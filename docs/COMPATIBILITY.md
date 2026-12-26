@@ -4,6 +4,7 @@ This matrix describes supported loader **families**, not a promise that every up
 
 | Feature | NeoForge | Forge |
 |---|---|---|
+| Sable moving decks and projected beam selection | [Tested versions below](#sable-on-minecraft-1211) | No matching Sable build |
 | Horse Crank block + block entity (attach/detach/wrench/comparator) | Full | Full |
 | Horse Gin, four independent reservations and shared output | Full | Full |
 | Gin structural base, animated collision/selection, native protection and perimeter signal control | Full | Full |
@@ -43,3 +44,22 @@ TerraFirmaCraft is never a required runtime dependency. CE only activates its bu
 The [historical validation record](VALIDATION-1.3.md) describes earlier event smoke probes. The [semantic fixture](examples/kubejs_semantic/README.md) exercises real registration, cancellation and output changes; graphical Ponder is verified separately using the actual client. The [optional integration acceptance guide](OPTIONAL-INTEGRATION-ACCEPTANCE.md) identifies exact tested DragN and Create Tiers dependencies and fixture limitations.
 
 Rule: advertise a feature as supported for a loader only when the implementation and relevant tests justify it. Use the loader build configurations and [central CI](https://github.com/UpperMoon0/NsTut-CICD/tree/main/jenkins/minecraft-mods/createhorsepower-ce) receipts to establish release-specific verification and pinned dependencies; the [versioned release notes](../changelog/) describe player-facing changes. Real server-side checks do not imply successful graphical-client multiplayer interaction or visual QA.
+
+## Sable on Minecraft 1.21.1
+
+Sable is optional. Use the NeoForge file matching your Create version. The [Sable release list](https://modrinth.com/mod/sable/changelog) also contains Fabric files, which do not run on either CE loader.
+
+| Sable versions tested | Create version used |
+| --- | --- |
+| 1.0.4, 1.0.5, 1.0.6, 1.1.1, 1.1.3 | 6.0.9-215 |
+| 1.2.1, 1.2.2, 2.0.0 through 2.0.7 | 6.0.10-280 |
+
+Build the walking floor on the deck, place the machine, then select the animal with a Work Harness and click the machine. Keep the full walking ring clear. A worker cannot safely join a path through a wall or across a missing landing.
+
+The server tests assemble a deck with Sable, place a Gin or Crank on it, attach a cow through the equipment interaction, and check its movement and generated speed. They also check that the nearer of a projected block and a Gin beam wins, and that brief rays ending above the deck respect player reach. These tests cover a short fall. They do not establish sustained operation on steeply tilted craft, transfers of running machines during assembly, multiplayer latency, or every add-on that uses Sable.
+
+For a local regression run with the repository's default Create version, pass a matching NeoForge Sable jar to Gradle. The test classes and Sable jar stay out of the release artifact.
+
+```sh
+./gradlew :neoforge-1.21.1:runGameTestServer -PchpSableJar=/path/to/sable.jar
+```

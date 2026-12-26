@@ -11,7 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
+import net.steampn.createhorsepower.blocks.crank.MachineSpace;
 import net.steampn.createhorsepower.blocks.crank.WorkerAttachmentControl;
 import net.steampn.createhorsepower.compat.IcyBetterHorses;
 import net.steampn.createhorsepower.content.stats.WorkerResolver;
@@ -133,7 +133,7 @@ public final class AttachmentSelection {
             message(player, "selection_unavailable");
             return null;
         }
-        if (!new AABB(hub).inflate(7.0D).intersects(worker.getBoundingBox())) {
+        if (!MachineSpace.nearby(level, hub, 7.0D).intersects(worker.getBoundingBox())) {
             message(player, "selection_too_far");
             return null;
         }

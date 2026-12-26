@@ -18,7 +18,6 @@ import net.steampn.createhorsepower.platform.DeferredDetachStore;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.steampn.createhorsepower.content.crank.RedstoneMode;
 import net.steampn.createhorsepower.content.path.PathEvaluator;
 import net.steampn.createhorsepower.content.stats.WorkerResolver;
@@ -1590,7 +1589,7 @@ public class AnimalPowerEngine {
         nextFallbackWorkerSearchTick = gameTime + 20;
 
         double searchRadius = Math.max(8.0D, workerRadius + 4.0D);
-        List<Mob> nearby = level.getEntitiesOfClass(Mob.class, new AABB(host.pos()).inflate(searchRadius), this::isWorkerAttachedToThisCrank);
+        List<Mob> nearby = level.getEntitiesOfClass(Mob.class, MachineSpace.nearby(level, host.pos(), searchRadius), this::isWorkerAttachedToThisCrank);
         if (!nearby.isEmpty()) {
             Mob mob = nearby.get(0);
             cachedWorkerMob = mob;
@@ -1864,8 +1863,11 @@ public class AnimalPowerEngine {
         double groundSpeed = walkingSpeed(mob);
         double angularDelta = WorkerOrbitMovement.angularDeltaPerTick(
                 groundSpeed, workerRadius, generationDirection);
-        double currentAngle = WorkerOrbitMovement.angleFromPosition(
-                mob.getX(), mob.getZ(), centerX, centerZ);
+        var space = MachineSpace.at(mob.level(), pos);
+        var local = space.local(mob.position());
+        double currentAngle = WorkerOrbitMovement.angleFromPosition(local.x, local.z, centerX, centerZ);
+        if (space.mounted()) return WorkerOrbitMovement.mountedStep(mob, space, pos, workerRadius,
+                currentAngle + angularDelta, false);
         return WorkerOrbitMovement.canMoveToAngle(
                 mob, centerX, centerZ, workerRadius, currentAngle + angularDelta);
     }
@@ -1898,16 +1900,23 @@ public class AnimalPowerEngine {
         double angularDelta = WorkerOrbitMovement.angularDeltaPerTick(
                 visualGroundSpeed, workerRadius, direction);
         controlWorkerAi(mob);
+        var space = MachineSpace.at(level, pos);
         if (!Double.isFinite(workerOrbitAngle)) {
-            workerOrbitAngle = WorkerOrbitMovement.angleFromPosition(
-                    mob.getX(), mob.getZ(), centerX, centerZ);
+            var local = space.local(mob.position());
+            workerOrbitAngle = WorkerOrbitMovement.angleFromPosition(local.x, local.z, centerX, centerZ);
         }
         double currentAngle = workerOrbitAngle;
         double proposedAngle = WorkerOrbitMovement.normalizeAngle(workerOrbitAngle + host.align(this, currentAngle, angularDelta));
-        WorkerOrbitMovement.Snapshot movement = WorkerOrbitMovement.moveToAngle(
-                mob, centerX, centerZ, workerRadius, currentAngle, proposedAngle);
-        if (Math.hypot(movement.targetX() - movement.actualX(),
-                movement.targetZ() - movement.actualZ()) > 1.0e-4D) {
+        boolean reached;
+        if (space.mounted()) {
+            reached = WorkerOrbitMovement.mountedStep(mob, space, pos, workerRadius, proposedAngle, true);
+        } else {
+            var movement = WorkerOrbitMovement.moveToAngle(
+                    mob, centerX, centerZ, workerRadius, currentAngle, proposedAngle);
+            reached = Math.hypot(movement.targetX() - movement.actualX(),
+                    movement.targetZ() - movement.actualZ()) <= 1.0e-4D;
+        }
+        if (!reached) {
             // A newly opened gap must stop kinetic output immediately, not
             // wait for the next scheduled path reevaluation.
             if (!checkPathBlocks()) return;

@@ -27,14 +27,16 @@ public interface GinLevelQueries extends LevelAccessor {
     @Override
     default BlockHitResult clip(ClipContext context) {
         var mode = ((GinClipContextAccessor) (Object) context).chp$getBlockMode();
-        if (mode != ClipContext.Block.OUTLINE && mode != ClipContext.Block.COLLIDER && mode != ClipContext.Block.VISUAL)
-            return LevelAccessor.super.clip(context);
-        Level previous = GinSpatialIndex.beginClip((Level) this);
+        boolean include = mode == ClipContext.Block.OUTLINE || mode == ClipContext.Block.COLLIDER
+                || mode == ClipContext.Block.VISUAL;
+        Level previous = GinSpatialIndex.beginClip(include ? (Level) this : null);
         try {
+            if (!include) return LevelAccessor.super.clip(context);
             var hit = LevelAccessor.super.clip(context);
             // Forge 1.20.1 cannot inject into interface methods and has no Sable builds.
             // NeoForge compares parts inside each traversal, before projection.
-            if (this instanceof GinSpatialIndex.PerTraversal) return hit;
+            if (this instanceof GinSpatialIndex.PerTraversal)
+                return MachineSpace.includeOverhang((Level) this, context.getFrom(), context.getTo(), hit);
             return GinSpatialIndex.clip((Level) this, context.getFrom(), context.getTo(), hit);
         } finally {
             GinSpatialIndex.endClip(previous);

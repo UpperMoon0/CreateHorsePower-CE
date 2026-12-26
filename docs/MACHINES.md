@@ -48,6 +48,8 @@ The Work Harness works on both machines. By default it multiplies its individual
 
 ## Customizing a pack
 
+If the Gin refuses a worker, check the slot count and the equipment's maximum radius in the action bar. After a radius change, inspect paused workers with goggles before replacing equipment. Resting workers show their remaining time.
+
 Start from [the example profile](examples/horse_gin.json) and [event probes](examples/README.md). Use the exact paths below inside a datapack. A repeated `createhorsepower` is intentional. Use `/reload` and check the server log. Minecraft selects the highest-priority file at each path. Omitted fields use the defaults in the table. Delete the override and reload to restore defaults. This does not rewrite saved world settings.
 
 - `data/createhorsepower/createhorsepower/machines/horse_gin.json`
