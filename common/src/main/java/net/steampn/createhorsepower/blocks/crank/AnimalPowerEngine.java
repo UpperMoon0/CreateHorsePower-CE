@@ -113,6 +113,7 @@ public class AnimalPowerEngine {
         tag.putString("Name", cachedWorkerName);
         String state = !workerResolved ? "unloaded"
                 : welfareReason != MachineRules.WelfareReason.NONE ? "unsafe_" + welfareReason.name().toLowerCase(java.util.Locale.ROOT)
+                : !machinePolicy.supportsAttachmentRadius(attachmentRadiusLimit) ? "radius_limit"
                 : !workerEligible ? "ineligible"
                 : resting() ? "rest"
                 : isStoppedByRedstone() ? "redstone"
@@ -124,6 +125,10 @@ public class AnimalPowerEngine {
         tag.putString("Status", state);
         tag.putString("Attachment", attachmentMode.serializedName());
         tag.putInt("RestTicks", restTicks);
+        if (state.equals("radius_limit")) {
+            tag.putFloat("AttachmentRadius", attachmentRadiusLimit);
+            tag.putFloat("RequiredRadius", rules().radius());
+        }
         tag.putFloat("Rpm", traitRpm);
         tag.putFloat("Stress", traitStress);
         tag.putFloat("Efficiency", traitEfficiency);
@@ -1386,6 +1391,9 @@ public class AnimalPowerEngine {
         }
         if (changed || startedRest || (prior.rest() > 0 && restTicks == 0)) {
             host.refreshKinetic();
+            host.syncToClient();
+        } else if (machinePolicy.teamMotion() && restTicks > 0 && restTicks % 20 == 0 && prior.rest() != restTicks) {
+            // Goggles read the synced snapshot. Refresh the countdown without rebuilding kinetics.
             host.syncToClient();
         }
     }

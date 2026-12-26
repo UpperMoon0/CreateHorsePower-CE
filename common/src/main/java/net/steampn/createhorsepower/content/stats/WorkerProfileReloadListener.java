@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
+import net.steampn.createhorsepower.content.ProfileJson;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -54,13 +55,23 @@ public final class WorkerProfileReloadListener extends SimpleJsonResourceReloadL
         }
         ResourceLocation entityId = parseNamespacedId(json.get("entity").getAsString(), "entity");
         validateMachines(json);
-        int priority = json.has("priority") ? json.get("priority").getAsInt() : 0;
+        validateTypes(json);
+        int priority = ProfileJson.integer(json, "priority", 0);
         var decoded = WorkerStats.CODEC.parse(JsonOps.INSTANCE, json);
         WorkerStats stats = decoded.result().orElseThrow(() -> new IllegalArgumentException(
                 decoded.error().map(Object::toString).orElse("worker profile did not decode")));
         return new WorkerProfileRegistry.Entry(id, entityId, priority, stats);
     }
 
+
+    private static void validateTypes(JsonObject fields) {
+        for (String key : MACHINE_KEYS) {
+            if (!fields.has(key)) continue;
+            if (key.equals("allow_baby") || key.equals("requires_tamed"))
+                ProfileJson.bool(fields, key, false);
+            else ProfileJson.number(fields.get(key), key);
+        }
+    }
 
     private static void validateMachines(JsonObject json) {
         if (!json.has("machines")) return;
@@ -72,6 +83,7 @@ public final class WorkerProfileReloadListener extends SimpleJsonResourceReloadL
             if (!entry.getValue().isJsonObject()) {
                 throw new IllegalArgumentException("machines." + entry.getKey() + " must be an object");
             }
+            validateTypes(entry.getValue().getAsJsonObject());
             for (String key : entry.getValue().getAsJsonObject().keySet()) {
                 if (!MACHINE_KEYS.contains(key)) {
                     throw new IllegalArgumentException("machines." + entry.getKey() + " has unknown field '" + key + "'");

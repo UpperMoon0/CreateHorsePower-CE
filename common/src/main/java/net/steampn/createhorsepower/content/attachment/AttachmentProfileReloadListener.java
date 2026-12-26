@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
+import net.steampn.createhorsepower.content.ProfileJson;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -46,37 +47,27 @@ public final class AttachmentProfileReloadListener extends SimpleJsonResourceRel
 
     public static AttachmentProfile decode(ResourceLocation id, JsonObject json) {
         rejectUnknownKeys(json, ALLOWED_KEYS, "attachment profile");
-        int priority = json.has("priority") ? json.get("priority").getAsInt() : 0;
+        int priority = ProfileJson.integer(json, "priority", 0);
         Set<ResourceLocation> items = ids(json, "items");
         Set<ResourceLocation> itemTags = ids(json, "item_tags");
-        AttachmentMode mode = AttachmentMode.parse(string(json, "mode", "vanilla_leash"));
-        float radius = json.has("max_working_radius") ? json.get("max_working_radius").getAsFloat() : 6.0f;
+        AttachmentMode mode = AttachmentMode.parse(ProfileJson.string(json, "mode", "vanilla_leash"));
+        float radius = factor(json, "max_working_radius", 6.0f);
         Set<ResourceLocation> workers = ids(json, "workers");
         Set<ResourceLocation> workerTags = ids(json, "worker_tags");
         Set<ResourceLocation> machines = ids(json, "machines");
-        boolean consume = json.has("consume_on_attach") && json.get("consume_on_attach").getAsBoolean();
-        boolean drop = !json.has("drop_on_detach") || json.get("drop_on_detach").getAsBoolean();
-        float output = json.has("output_multiplier") ? json.get("output_multiplier").getAsFloat() : 1.0f;
+        boolean consume = ProfileJson.bool(json, "consume_on_attach", false);
+        boolean drop = ProfileJson.bool(json, "drop_on_detach", true);
+        float output = factor(json, "output_multiplier", 1.0f);
         // Each independent channel replaces (not compounds) the legacy shared default.
         float rpm = factor(json, "rpm_multiplier", output);
         float stress = factor(json, "stress_multiplier", output);
-        int durability = 0;
-        if (json.has("durability_work_ticks")) {
-            JsonElement value = json.get("durability_work_ticks");
-            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
-                throw new IllegalArgumentException("durability_work_ticks must be an integer");
-            durability = value.getAsBigDecimal().intValueExact();
-        }
+        int durability = ProfileJson.integer(json, "durability_work_ticks", 0);
         return new AttachmentProfile(id, priority, items, itemTags, mode, radius, workers, workerTags, machines, consume, drop, output, durability, rpm, stress);
     }
 
 
     private static float factor(JsonObject json, String key, float fallback) {
-        if (!json.has(key)) return fallback;
-        var value = json.get(key);
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
-            throw new IllegalArgumentException(key + " must be a positive finite number");
-        return value.getAsFloat();
+        return json.has(key) ? ProfileJson.number(json.get(key), key) : fallback;
     }
 
     private static void rejectUnknownKeys(JsonObject json, Set<String> allowed, String context) {
@@ -85,10 +76,6 @@ public final class AttachmentProfileReloadListener extends SimpleJsonResourceRel
                 throw new IllegalArgumentException(context + " has unknown field '" + key + "'");
             }
         }
-    }
-
-    private static String string(JsonObject json, String key, String fallback) {
-        return json.has(key) ? json.get(key).getAsString() : fallback;
     }
 
     private static Set<ResourceLocation> ids(JsonObject json, String key) {

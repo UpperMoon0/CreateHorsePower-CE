@@ -113,10 +113,13 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
                 "blocks/crank/GinNeighborRefreshData", "blocks/horse_crank/GinStructuralPlatformBlock"):
         assert f"net/steampn/createhorsepower/{cls}.class" in names
 
-    parts = ["block", "inner", "item", "mast", "drum", "rim", "brace", "band", "cap", "tip", "yoke"]
+    parts = ["block", "inner", "item", "mast", "drum", "rim", "rim_clip", "brace", "band", "cap", "tip", "yoke"]
     parts.extend(f"{name}_{n}" for n in (1, 2, 4, 8, 16) for name in ("beam", "strap"))
     face_axes = {"north": (0, 1), "south": (0, 1), "east": (2, 1), "west": (2, 1),
                  "up": (0, 2), "down": (0, 2)}
+    atlas = jar.read(f"{assets}textures/block/horse_gin.png")
+    assert atlas.startswith(b"\x89PNG\r\n\x1a\n")
+    assert struct.unpack(">II", atlas[16:24]) == (256, 256)
     for part in parts:
         model = json.loads(jar.read(f"{assets}models/block/horse_gin/{part}.json"))
         assert model["elements"]
@@ -133,11 +136,16 @@ def verify_animal_power(jar: zipfile.ZipFile, platform: str) -> None:
                 axes = face_axes[direction]
                 if face.get("rotation", 0) in (90, 270):
                     axes = axes[::-1]
-                assert all(isinstance(n, int) and 0 <= n <= 16 for n in face["uv"])
-                u, v, end_u, end_v = face["uv"]
-                # A tiny anti-z-fighting inset may change a physical edge by
-                # at most 1/8 texel, while texture UVs remain integer texels.
-                assert all(abs(texels - size[i]) <= 0.125
+                # UVs use the 0..16 model domain even on the custom 256px atlas.
+                texture = model["textures"][face["texture"][1:]]
+                pixels = 16 if texture == "createhorsepower:block/horse_gin" else 1
+                assert all(type(n) in (int, float) and 0 <= n <= 16 and (n * pixels) % 1 == 0
+                           for n in face["uv"])
+                u, v, end_u, end_v = [n * pixels for n in face["uv"]]
+                # The inventory assembly is quarter scale. Subpixel plates still
+                # sample one full texel. Keep world-space density on every face.
+                scale = 4 if part == "item" else 1
+                assert all(abs(texels - max(1, size[i] * scale)) <= 0.125
                            for texels, i in zip((abs(end_u - u), abs(end_v - v)), axes)), (
                     part, box["name"], direction, face["uv"], size)
                 if face["texture"] == "#shaft":
@@ -230,6 +238,13 @@ def verify(path: Path, platform: str) -> dict:
         else:
             metadata = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode())
             registered_configs = [item.get("config") for item in metadata.get("mixins", [])]
+        traversal = "createhorsepower.traversal.mixins.json"
+        if platform == "neoforge":
+            assert traversal in registered_configs
+            assert json.loads(jar.read(traversal))["mixins"] == ["GinTraversalMixin"]
+            assert f"{crank_package}/GinTraversalMixin.class" in files
+        else:
+            assert traversal not in files and f"{crank_package}/GinTraversalMixin.class" not in files
         assert {CONFIG, CRANK_CONFIG}.issubset(registered_configs), f"{path}: mixin config registration is incomplete"
         deps = metadata["dependencies"]["createhorsepower"]
         icy = [item for item in deps if item.get("modId") == "icys_better_horses"]

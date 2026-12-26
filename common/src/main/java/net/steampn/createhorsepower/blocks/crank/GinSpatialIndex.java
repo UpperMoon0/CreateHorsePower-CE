@@ -4,12 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.BlockCollisions;
-import net.minecraft.world.level.CollisionGetter;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -30,11 +24,27 @@ public final class GinSpatialIndex {
     // Weak chunk identity prevents an unpublished same-coordinate copy or
     // replacement from overwriting the currently loaded owner's index.
     private static final Map<Level,Map<LevelChunk,Map<BlockPos,WeakReference<AbstractHorseCrankBlockEntity>>>> PENDING=new WeakHashMap<>();
-    private static final ThreadLocal<Boolean> VANILLA_CLIP=ThreadLocal.withInitial(()->false);
-    private GinSpatialIndex(){}
-    public static boolean vanillaClip(){return VANILLA_CLIP.get();}
-    public static boolean beginVanillaClip(){boolean previous=VANILLA_CLIP.get();VANILLA_CLIP.set(true);return previous;}
-    public static void endVanillaClip(boolean previous){if(previous)VANILLA_CLIP.set(true);else VANILLA_CLIP.remove();}
+    /** NeoForge adds this marker to BlockGetter alongside the per-traversal hook. */
+    public interface PerTraversal {}
+
+    private static final ThreadLocal<Level> CLIPPING = new ThreadLocal<>();
+
+    private GinSpatialIndex() {}
+
+    public static boolean vanillaClip() { return CLIPPING.get() != null; }
+    public static Level clippingLevel() { return CLIPPING.get(); }
+
+    static Level beginClip(Level level) {
+        Level previous = CLIPPING.get();
+        CLIPPING.set(level);
+        return previous;
+    }
+
+    static void endClip(Level previous) {
+        if (previous == null) CLIPPING.remove();
+        else CLIPPING.set(previous);
+    }
+
     public static synchronized boolean register(AbstractHorseCrankBlockEntity be){
         Level level=be.getLevel();
         if(level==null||!be.isGin()||be.isRemoved())return false;
@@ -139,29 +149,6 @@ public final class GinSpatialIndex {
             return false;
         });
     }
-    // The native default methods are inherited from interfaces. Mixin rewrites
-    // an interface-super call in a class mixin on Forge into an invalid
-    // InterfaceMethodref on Level. Use the same native iterator and traversal
-    // through ordinary Java code, retaining block/interaction/fluid semantics.
-    public static Iterable<VoxelShape> vanillaCollisions(CollisionGetter getter,Entity entity,AABB query){
-        return ()->new BlockCollisions<>(getter,entity,query,false,(pos,shape)->shape);
-    }
-    public static BlockHitResult vanillaRaycast(BlockGetter getter,ClipContext context){
-        return BlockGetter.traverseBlocks(context.getFrom(),context.getTo(),context,(ctx,pos)->{
-            var block=getter.getBlockState(pos);
-            var fluid=getter.getFluidState(pos);
-            Vec3 a=ctx.getFrom(),b=ctx.getTo();
-            var hit=getter.clipWithInteractionOverride(a,b,pos,ctx.getBlockShape(block,getter,pos),block);
-            var fluidHit=ctx.getFluidShape(fluid,getter,pos).clip(a,b,pos);
-            double d=hit==null?Double.MAX_VALUE:a.distanceToSqr(hit.getLocation());
-            double f=fluidHit==null?Double.MAX_VALUE:a.distanceToSqr(fluidHit.getLocation());
-            return d<=f?hit:fluidHit;
-        },ctx->{
-            Vec3 reverse=ctx.getFrom().subtract(ctx.getTo());
-            return BlockHitResult.miss(ctx.getTo(),Direction.getNearest(reverse.x,reverse.y,reverse.z),BlockPos.containing(ctx.getTo()));
-        });
-    }
-
     public static List<VoxelShape> collisions(Level level,AABB query){
         List<VoxelShape> collisions=new ArrayList<>();
         for(var be:candidates(level,query)){

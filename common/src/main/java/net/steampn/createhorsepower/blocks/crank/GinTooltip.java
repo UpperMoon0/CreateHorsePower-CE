@@ -82,11 +82,14 @@ public final class GinTooltip {
             String name = worker.getString("Name");
             var nameText = name.isBlank() ? Component.translatable(PREFIX + "unknown_worker") : Component.literal(shortName(name));
             lines.add(Component.translatable(PREFIX + "slot", worker.getInt("Slot"), nameText,
-                    status(workerState).withStyle(color(workerState)),
+                    (workerState.equals("radius_limit")
+                            ? Component.translatable(PREFIX + "status.radius_limit", worker.getFloat("AttachmentRadius"),
+                                    worker.getFloat("RequiredRadius"))
+                            : status(workerState)).withStyle(color(workerState)),
                     attachment(worker))
                     .withStyle(ChatFormatting.GRAY));
             if (advanced) {
-                if (includeCapacity && workerState.equals("rest") && worker.getInt("RestTicks") > 0)
+                if (workerState.equals("rest") && worker.getInt("RestTicks") > 0)
                     lines.add(Component.translatable(PREFIX + "rest_remaining",
                             decimal(worker.getInt("RestTicks") / 20f)).withStyle(ChatFormatting.YELLOW));
                 for (String trait : TRAITS) addModifier(lines, worker, trait);

@@ -27,7 +27,8 @@ public final class KubeJSProfileRegistry {
     }
 
     public static void registerPathTag(TagKey<Block> tag, PathStats stats) {
-        PATH_TAG_PROFILES.add(Map.entry(tag, stats));
+        // Most recent matching tag wins. A copy-on-write iterator remains stable across clear().
+        PATH_TAG_PROFILES.add(0, Map.entry(tag, stats));
     }
 
     public static Optional<WorkerStats> getWorker(ResourceLocation id) {
@@ -51,8 +52,7 @@ public final class KubeJSProfileRegistry {
         }
 
         Holder<Block> holder = BuiltInRegistries.BLOCK.wrapAsHolder(block);
-        for (int i = PATH_TAG_PROFILES.size() - 1; i >= 0; i--) {
-            Map.Entry<TagKey<Block>, PathStats> entry = PATH_TAG_PROFILES.get(i);
+        for (var entry : PATH_TAG_PROFILES) {
             if (holder.is(entry.getKey())) {
                 return Optional.of(entry.getValue());
             }

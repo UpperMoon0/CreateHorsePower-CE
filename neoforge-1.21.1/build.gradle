@@ -69,6 +69,13 @@ sourceSets {
     }
 }
 
+// Opt-in native Sable tests use a separate working directory and test-only classes.
+def sableJar = providers.gradleProperty('chpSableJar')
+def sableRun = 'build/sable-gametest'
+if (sableJar.isPresent()) {
+    sourceSets.test.java.srcDir 'src/sableTest/java'
+}
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
@@ -111,13 +118,15 @@ neoForge {
         }
 
         gameTestServer {
-            if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
+            if (sableJar.isPresent()) {
+                gameDirectory = project.file(sableRun)
+            } else if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
                 gameDirectory = project.file("build/tiers-gametest")
             } else if (providers.gradleProperty('dragnCompatibilityTest').getOrElse('false').toBoolean()) {
                 gameDirectory = project.file("build/dragn-gametest")
             }
             type = "gameTestServer"
-            systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()
+            systemProperty 'neoforge.enabledGameTestNamespaces', sableJar.isPresent() ? 'createhorsepower_sable' : providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()
                     ? 'createhorsepower_welfare'
                     : providers.gradleProperty('bionicsCompatibilityTest').getOrElse('false').toBoolean()
                     ? 'createhorsepower_bionics'
@@ -176,7 +185,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
                 into project.file('build/dragn-gametest/config')
             }
         }
-        def testDir = providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()
+        def testDir = sableJar.isPresent() ? sableRun : providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()
                 ? 'build/tiers-gametest' : dragn ? 'build/dragn-gametest' : 'run'
         project.copy {
             from rootProject.file('common/src/gametest/resources/gameteststructures')
@@ -222,6 +231,10 @@ dependencies {
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
     runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
+
+    if (sableJar.isPresent()) {
+        localRuntime(files(rootProject.file(sableJar.get())))
+    }
 
     // JEI
     compileOnly("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")

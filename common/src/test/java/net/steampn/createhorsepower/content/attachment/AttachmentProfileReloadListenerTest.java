@@ -13,6 +13,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AttachmentProfileReloadListenerTest {
 
+    @Test void rejectsCoercedFieldsAndInvalidPriorities() {
+        for (String fields : List.of("items:['minecraft:lead'],consume_on_attach:'yes'",
+                "items:['minecraft:lead'],drop_on_detach:1",
+                "items:['minecraft:lead'],max_working_radius:'3'",
+                "items:['minecraft:lead'],priority:1.5",
+                "items:['minecraft:lead'],priority:2147483648")) {
+            var error = assertThrows(IllegalStateException.class, () -> parseAll("example:broken", "{" + fields + "}"), fields);
+            assertTrue(error.getMessage().contains("example:broken"));
+        }
+    }
+
     @AfterEach
     void clearRegistry() {
         AttachmentProfileRegistry.replace(List.of());

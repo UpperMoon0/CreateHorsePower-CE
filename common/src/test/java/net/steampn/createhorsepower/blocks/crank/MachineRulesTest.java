@@ -67,6 +67,18 @@ class MachineRulesTest {
         assertEquals(2f, trait.factor(40,trait.workload()));
     }
 
+    @Test void defaultNamespaceFoodMatchesCanonicalRegistryKey() {
+        assertEquals("minecraft:carrot", rules(true, "{food:'carrot'}").food());
+    }
+
+    @Test void malformedPackFieldsCannotSilentlyChangeMachinePolicy() {
+        for (String json : new String[]{"{work_ticks:9999999.1}", "{work_tick:600}", "{avoid_fire:'yes'}",
+                "{food:'minecraft:air'}", "{weights:['1']}", "{traits:[{attribute:'test:x',requried:true}]}",
+                "{traits:[{attribute:'test:x',required:1}]}", "{speed:'2'}"}) {
+            assertThrows(IllegalArgumentException.class, () -> rules(true, json), json);
+        }
+    }
+
     @Test void rejectsInvalidLimitsAndMappings() {
         for (String json : new String[]{"{slots:5}", "{slots:2,minimum:3}", "{radius:8}",
                 "{work_ticks:-1}", "{rest_ticks:0}", "{weights:[-1]}", "{traits:[{attribute:'test:x',reference:0}]}",

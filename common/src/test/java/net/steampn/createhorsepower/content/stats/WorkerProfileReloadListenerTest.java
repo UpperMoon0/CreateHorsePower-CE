@@ -13,6 +13,17 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorkerProfileReloadListenerTest {
+    @Test void rejectsCoercedFieldsAndInvalidPriorities() {
+        for (String fields : List.of("entity:'minecraft:horse',speed_reference:'fast'",
+                "entity:'minecraft:horse',machines:{'createhorsepower:horse_gin':{rpm:'fast'}}",
+                "entity:'minecraft:horse',allow_baby:1",
+                "entity:'minecraft:horse',priority:1.5",
+                "entity:'minecraft:horse',priority:2147483648")) {
+            var error = assertThrows(IllegalStateException.class, () -> parseAll("example:broken", "{" + fields + "}"), fields);
+            assertTrue(error.getMessage().contains("example:broken"));
+        }
+    }
+
     @AfterEach
     void clear() {
         WorkerProfileRegistry.clear();

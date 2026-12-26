@@ -284,7 +284,8 @@ public final class HorseCrankInteractions {
                 attachmentStack, attachmentBefore, hand, attachment)) return Outcome.FAIL;
         var machine = target.engine().machinePolicy();
         if (!machine.supportsAttachmentRadius(attachment.maxWorkingRadius())) {
-            AttachmentSelection.message(player, "wrong_machine");
+            player.displayClientMessage(Component.translatable("tooltip.createhorsepower.gin.radius_limit",
+                    attachment.maxWorkingRadius(), machine.rules().radius()), true);
             return Outcome.FAIL;
         }
         if (!attachment.supportsMachine(machine.id())) {
@@ -324,7 +325,9 @@ public final class HorseCrankInteractions {
 
         var slot = target.vacantArm();
         if (slot == null || (target.isGin() ? target.occupied() >= MachineRules.gin().slots() : hasWorker(level, pos, state))) {
-            player.displayClientMessage(Component.translatable("tooltip.createhorsepower.horse_crank.alreadyHasWorker"), true);
+            player.displayClientMessage(target.isGin()
+                    ? Component.translatable("tooltip.createhorsepower.gin.full", target.occupied(), MachineRules.gin().slots())
+                    : Component.translatable("tooltip.createhorsepower.horse_crank.alreadyHasWorker"), true);
             return Outcome.SUCCESS;
         }
 
@@ -359,7 +362,8 @@ public final class HorseCrankInteractions {
                 || !net.steampn.createhorsepower.compat.IcyBetterHorses.mayAttach(mob, player.getUUID())) {
             CHPDiagnostics.event("attach_rejected", level, pos, null, mob,
                     "reason=attachment_worker_incompatible profile=" + attachment.id());
-            player.displayClientMessage(Component.translatable("tooltip.createhorsepower.horse_crank.notValidWorker"), true);
+            player.displayClientMessage(Component.translatable(target.isGin() ? "tooltip.createhorsepower.gin.invalid_worker"
+                    : "tooltip.createhorsepower.horse_crank.notValidWorker"), true);
             return Outcome.SUCCESS;
         }
 
@@ -368,7 +372,8 @@ public final class HorseCrankInteractions {
             CHPDiagnostics.event("attach_rejected", level, pos,
                     level.getBlockEntity(pos) instanceof AbstractHorseCrankBlockEntity be ? be.engine().crankInstanceUuid() : null,
                     mob, "reason=invalid_worker");
-            player.displayClientMessage(Component.translatable("tooltip.createhorsepower.horse_crank.notValidWorker"), true);
+            player.displayClientMessage(Component.translatable(target.isGin() ? "tooltip.createhorsepower.gin.invalid_worker"
+                    : "tooltip.createhorsepower.horse_crank.notValidWorker"), true);
             return Outcome.SUCCESS;
         }
 
