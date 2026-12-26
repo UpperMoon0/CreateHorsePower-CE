@@ -35,43 +35,25 @@ public class WorkerProfilesKubeEvent extends PowerEvent {
         // Rhino versions disagree on Map-versus-record overload ranking. A single
         // entry point keeps JavaScript object literals on the validated defaults path.
         if (profile instanceof WorkerStats stats) {
-            KubeJSProfileRegistry.registerWorker(java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId)), stats);
+            KubeJSProfileRegistry.registerWorker(KubeJSProfileRegistry.profileId("entity", entityId), stats);
             return;
         }
         if (!(profile instanceof Map<?, ?> properties)) {
             throw new IllegalArgumentException("worker profile must be an object or WorkerStats");
         }
         rejectUnknownKeys(properties, PROFILE_KEYS, "worker profile");
-        ResourceLocation id = java.util.Objects.requireNonNull(ResourceLocation.tryParse(entityId));
+        ResourceLocation id = KubeJSProfileRegistry.profileId("entity", entityId);
         WorkerStats.Builder builder = WorkerStats.builder();
 
-        if (properties.containsKey("rpm")) {
-            builder.rpm(((Number) properties.get("rpm")).floatValue());
-        }
-        if (properties.containsKey("stress")) {
-            builder.stress(((Number) properties.get("stress")).floatValue());
-        }
-        if (properties.containsKey("movementRadius")) {
-            builder.movementRadius(((Number) properties.get("movementRadius")).floatValue());
-        }
-        if (properties.containsKey("speedScaling")) {
-            builder.speedScaling(((Number) properties.get("speedScaling")).floatValue());
-        }
-        if (properties.containsKey("speedReference")) {
-            builder.speedReference(((Number) properties.get("speedReference")).floatValue());
-        }
-        if (properties.containsKey("healthScaling")) {
-            builder.healthScaling(((Number) properties.get("healthScaling")).floatValue());
-        }
-        if (properties.containsKey("healthReference")) {
-            builder.healthReference(((Number) properties.get("healthReference")).floatValue());
-        }
-        if (properties.containsKey("requiresTamed")) {
-            builder.requiresTamed((Boolean) properties.get("requiresTamed"));
-        }
-        if (properties.containsKey("allowBaby")) {
-            builder.allowBaby((Boolean) properties.get("allowBaby"));
-        }
+        number(properties, "rpm").ifPresent(builder::rpm);
+        number(properties, "stress").ifPresent(builder::stress);
+        number(properties, "movementRadius").ifPresent(builder::movementRadius);
+        number(properties, "speedScaling").ifPresent(builder::speedScaling);
+        number(properties, "speedReference").ifPresent(builder::speedReference);
+        number(properties, "healthScaling").ifPresent(builder::healthScaling);
+        number(properties, "healthReference").ifPresent(builder::healthReference);
+        bool(properties, "requiresTamed").ifPresent(builder::requiresTamed);
+        bool(properties, "allowBaby").ifPresent(builder::allowBaby);
         if (properties.containsKey("machines")) {
             Object machinesValue = properties.get("machines");
             if (!(machinesValue instanceof Map<?, ?> machines)) {
@@ -112,16 +94,16 @@ public class WorkerProfilesKubeEvent extends PowerEvent {
 
     private static Optional<Float> number(Map<?, ?> values, String key) {
         Object value = values.get(key);
-        if (value == null) return Optional.empty();
-        if (!(value instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be numeric");
+        if (!values.containsKey(key)) return Optional.empty();
+        if (!(value instanceof Number number) || !Float.isFinite(number.floatValue())) {
+            throw new IllegalArgumentException(key + " must be a finite number");
         }
         return Optional.of(number.floatValue());
     }
 
     private static Optional<Boolean> bool(Map<?, ?> values, String key) {
         Object value = values.get(key);
-        if (value == null) return Optional.empty();
+        if (!values.containsKey(key)) return Optional.empty();
         if (!(value instanceof Boolean flag)) {
             throw new IllegalArgumentException(key + " must be boolean");
         }

@@ -1,53 +1,69 @@
 {
-  "textures": {
-    "particle": "minecraft:block/polished_andesite",
-    "stone": "minecraft:block/polished_andesite",
-    "wood": "minecraft:block/stripped_spruce_log",
-    "oak": "minecraft:block/oak_planks",
-    "metal": "minecraft:block/iron_block",
-    "brass": "create:block/brass_block",
-    "dark": "minecraft:block/polished_deepslate",
-    "shaft": "create:block/axis",
-    "leather": "minecraft:block/brown_terracotta",
-    "timber": "minecraft:block/stripped_dark_oak_log"
-  },
+  "textures": {"particle": "minecraft:block/polished_andesite", "gin": "createhorsepower:block/horse_gin"},
   "elements": [
     {
-      "name": "timber",
-      "from": [5, -1, 4],
-      "to": [13, 7, 12],
+      "name": "darkwood",
+      "from": [6, -1, 4],
+      "to": [12, 7, 12],
       "faces": {
-        "north": {"texture": "#timber", "uv": [4, 4, 12, 12]},
-        "south": {"texture": "#timber", "uv": [4, 4, 12, 12]},
-        "west": {"texture": "#timber", "uv": [4, 4, 12, 12]},
-        "east": {"texture": "#timber", "uv": [4, 4, 12, 12]},
-        "up": {"texture": "#timber", "uv": [4, 4, 12, 12]},
-        "down": {"texture": "#timber", "uv": [4, 4, 12, 12]}
+        "south": {"texture": "#gin", "uv": [1.875, 6.5, 2.25, 7.0]},
+        "north": {"texture": "#gin", "uv": [1.875, 6.5, 2.25, 7.0]},
+        "east": {"texture": "#gin", "uv": [2.375, 6.5, 2.875, 7.0]},
+        "west": {"texture": "#gin", "uv": [2.375, 6.5, 2.875, 7.0]},
+        "up": {"texture": "#gin", "uv": [1.875, 6.5, 2.25, 7.0]},
+        "down": {"texture": "#gin", "uv": [1.875, 6.5, 2.25, 7.0]}
       }
     },
     {
-      "name": "brass",
-      "from": [6, -2, 3],
-      "to": [10, 8, 13],
+      "name": "pin",
+      "from": [5, -2, 3],
+      "to": [9, 8, 13],
       "faces": {
-        "north": {"texture": "#brass", "uv": [0, 0, 4, 10]},
-        "south": {"texture": "#brass", "uv": [0, 0, 4, 10]},
-        "west": {"texture": "#brass", "uv": [0, 0, 10, 10]},
-        "east": {"texture": "#brass", "uv": [0, 0, 10, 10]},
-        "up": {"texture": "#brass", "uv": [0, 0, 4, 10]},
-        "down": {"texture": "#brass", "uv": [0, 0, 4, 10]}
+        "south": {"texture": "#gin", "uv": [3.0, 6.5, 3.25, 7.125]},
+        "north": {"texture": "#gin", "uv": [3.0, 6.5, 3.25, 7.125]},
+        "east": {"texture": "#gin", "uv": [3.375, 6.5, 4.0, 7.125]},
+        "west": {"texture": "#gin", "uv": [3.375, 6.5, 4.0, 7.125]},
+        "up": {"texture": "#gin", "uv": [4.125, 6.5, 4.375, 7.125]},
+        "down": {"texture": "#gin", "uv": [4.125, 6.5, 4.375, 7.125]}
       }
     },
     {
-      "name": "metal",
-      "from": [7, -3, 6],
-      "to": [9, -1.875, 10],
+      "name": "iron",
+      "from": [7, -4.75, 5],
+      "to": [9, -4, 11],
       "faces": {
-        "north": {"texture": "#metal", "uv": [0, 0, 2, 1]},
-        "south": {"texture": "#metal", "uv": [0, 0, 2, 1]},
-        "west": {"texture": "#metal", "uv": [0, 0, 4, 1]},
-        "east": {"texture": "#metal", "uv": [0, 0, 4, 1]},
-        "down": {"texture": "#metal", "uv": [0, 0, 2, 4]}
+        "south": {"texture": "#gin", "uv": [4.5, 6.5, 4.625, 6.5625]},
+        "north": {"texture": "#gin", "uv": [4.5, 6.5, 4.625, 6.5625]},
+        "east": {"texture": "#gin", "uv": [6.625, 3.875, 7.0, 3.9375]},
+        "west": {"texture": "#gin", "uv": [6.625, 3.875, 7.0, 3.9375]},
+        "up": {"texture": "#gin", "uv": [4.75, 6.5, 4.875, 6.875]},
+        "down": {"texture": "#gin", "uv": [4.75, 6.5, 4.875, 6.875]}
+      }
+    },
+    {
+      "name": "steel",
+      "from": [7, -4, 5],
+      "to": [9, -2, 6],
+      "faces": {
+        "south": {"texture": "#gin", "uv": [5.0, 6.5, 5.125, 6.625]},
+        "north": {"texture": "#gin", "uv": [5.0, 6.5, 5.125, 6.625]},
+        "east": {"texture": "#gin", "uv": [5.25, 6.5, 5.3125, 6.625]},
+        "west": {"texture": "#gin", "uv": [5.25, 6.5, 5.3125, 6.625]},
+        "up": {"texture": "#gin", "uv": [5.4375, 6.5, 5.5625, 6.5625]},
+        "down": {"texture": "#gin", "uv": [5.4375, 6.5, 5.5625, 6.5625]}
+      }
+    },
+    {
+      "name": "steel",
+      "from": [7, -4, 10],
+      "to": [9, -2, 11],
+      "faces": {
+        "south": {"texture": "#gin", "uv": [5.0, 6.5, 5.125, 6.625]},
+        "north": {"texture": "#gin", "uv": [5.0, 6.5, 5.125, 6.625]},
+        "east": {"texture": "#gin", "uv": [5.25, 6.5, 5.3125, 6.625]},
+        "west": {"texture": "#gin", "uv": [5.25, 6.5, 5.3125, 6.625]},
+        "up": {"texture": "#gin", "uv": [5.4375, 6.5, 5.5625, 6.5625]},
+        "down": {"texture": "#gin", "uv": [5.4375, 6.5, 5.5625, 6.5625]}
       }
     }
   ]

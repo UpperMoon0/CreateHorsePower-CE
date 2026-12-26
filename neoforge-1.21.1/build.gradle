@@ -69,6 +69,24 @@ sourceSets {
     }
 }
 
+// Opt-in native Sable tests use a separate working directory and test-only classes.
+def sableJar = providers.gradleProperty('chpSableJar')
+def aeroJar = providers.gradleProperty('chpAeronauticsJar')
+if (aeroJar.isPresent()) {
+    if (!sableJar.isPresent()) throw new GradleException('chpAeronauticsJar requires chpSableJar')
+    sourceSets.test.java.srcDir 'src/aeronauticsTest/java'
+}
+def networkRole = providers.gradleProperty('chpSableNetwork')
+if (networkRole.isPresent()) {
+    if (!sableJar.isPresent() || !(networkRole.get() in ['host', 'observer']))
+        throw new GradleException('chpSableNetwork requires host or observer and chpSableJar')
+    sourceSets.test.java.srcDir 'src/sableNetworkTest/java'
+}
+def sableRun = 'build/sable-gametest'
+if (sableJar.isPresent()) {
+    sourceSets.test.java.srcDir 'src/sableTest/java'
+}
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
@@ -82,7 +100,20 @@ neoForge {
     runs {
         client {
             client()
-            if (providers.gradleProperty('chpPonderRunDir').isPresent()) {
+            if (networkRole.isPresent()) {
+                def role = networkRole.get()
+                gameDirectory = project.file("build/sable-network/${role}")
+                systemProperty 'chp.sable.network', role
+                programArgument '--username'
+                programArgument role == 'host' ? 'DeckHost' : 'DeckObserver'
+                if (role == 'host') {
+                    programArgument '--quickPlaySingleplayer'
+                    programArgument 'probe-world'
+                } else {
+                    programArgument '--quickPlayMultiplayer'
+                    programArgument '127.0.0.1:35492'
+                }
+            } else if (providers.gradleProperty('chpPonderRunDir').isPresent()) {
                 gameDirectory = project.file(providers.gradleProperty('chpPonderRunDir').get())
                 programArgument '--quickPlaySingleplayer'
                 programArgument 'probe-world'
@@ -111,13 +142,15 @@ neoForge {
         }
 
         gameTestServer {
-            if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
+            if (sableJar.isPresent()) {
+                gameDirectory = project.file(sableRun)
+            } else if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
                 gameDirectory = project.file("build/tiers-gametest")
             } else if (providers.gradleProperty('dragnCompatibilityTest').getOrElse('false').toBoolean()) {
                 gameDirectory = project.file("build/dragn-gametest")
             }
             type = "gameTestServer"
-            systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()
+            systemProperty 'neoforge.enabledGameTestNamespaces', sableJar.isPresent() ? 'createhorsepower_sable' : providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()
                     ? 'createhorsepower_welfare'
                     : providers.gradleProperty('bionicsCompatibilityTest').getOrElse('false').toBoolean()
                     ? 'createhorsepower_bionics'
@@ -158,7 +191,37 @@ if (providers.gradleProperty('chpWelfareTest').getOrElse('false').toBoolean()) {
     }
 }
 
+if (networkRole.isPresent()) {
+    tasks.matching { it.name == 'runClient' }.configureEach {
+        def role = networkRole.get()
+        def latest = project.file("build/sable-network/${role}/logs/latest.log")
+        def markers = role == 'host' ? ['CHP_NETWORK_READY', 'CHP_NETWORK_HOST_PASS'] :
+                ['CHP_NETWORK_MOVING', 'CHP_NETWORK_PASS detached']
+        def previousTimestamp = 0L
+        doFirst { previousTimestamp = latest.lastModified() }
+        doLast {
+            def log = latest.isFile() ? latest.getText('UTF-8') : ''
+            if (latest.lastModified() == previousTimestamp || !markers.every { log.contains(it) }) {
+                throw new GradleException("Incomplete Sable network probe for ${role}. See ${latest}")
+            }
+        }
+    }
+}
+
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    if (sableJar.isPresent()) {
+        // Some loader errors exit with status zero before any tests are discovered.
+        def latest = project.file(sableRun + '/logs/latest.log')
+        def expected = aeroJar.isPresent() ? 15 : 14
+        def previousTimestamp = 0L
+        doFirst { previousTimestamp = latest.lastModified() }
+        doLast {
+            if (!latest.isFile() || latest.lastModified() == previousTimestamp ||
+                    !latest.getText('UTF-8').contains("All ${expected} required tests passed")) {
+                throw new GradleException("Expected ${expected} Sable GameTests to pass. See ${latest}")
+            }
+        }
+    }
     doFirst {
         if (providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()) {
             project.copy {
@@ -176,7 +239,7 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
                 into project.file('build/dragn-gametest/config')
             }
         }
-        def testDir = providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()
+        def testDir = sableJar.isPresent() ? sableRun : providers.gradleProperty('tiersCompatibilityTest').getOrElse('false').toBoolean()
                 ? 'build/tiers-gametest' : dragn ? 'build/dragn-gametest' : 'run'
         project.copy {
             from rootProject.file('common/src/gametest/resources/gameteststructures')
@@ -222,6 +285,11 @@ dependencies {
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
     runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
+
+    if (sableJar.isPresent()) {
+        localRuntime(files(rootProject.file(sableJar.get())))
+        if (aeroJar.isPresent()) localRuntime(files(rootProject.file(aeroJar.get())))
+    }
 
     // JEI
     compileOnly("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")

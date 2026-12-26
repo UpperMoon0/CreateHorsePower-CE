@@ -13,6 +13,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AttachmentProfileReloadListenerTest {
 
+    @Test void rejectsCoercedFieldsAndInvalidPriorities() {
+        for (String fields : List.of("items:['minecraft:lead'],consume_on_attach:'yes'",
+                "items:['minecraft:lead'],drop_on_detach:1",
+                "items:['minecraft:lead'],max_working_radius:'3'",
+                "items:['minecraft:lead'],priority:1.5",
+                "items:['minecraft:lead'],priority:2147483648")) {
+            var error = assertThrows(IllegalStateException.class, () -> parseAll("example:broken", "{" + fields + "}"), fields);
+            assertTrue(error.getMessage().contains("example:broken"));
+        }
+    }
+
+    @Test void selectorsRequireFlatArraysOfResourceIdStrings() {
+        for (String key : List.of("items", "item_tags", "workers", "worker_tags", "machines")) {
+            String prefix = key.equals("items") ? "{" : "{items:['minecraft:lead'],";
+            var scalar = assertThrows(IllegalStateException.class,
+                    () -> parseAll("example:broken", prefix + key + ":'minecraft:lead'}"));
+            assertTrue(scalar.getMessage().contains(key + " must be an array"));
+            for (String value : List.of("['minecraft:lead']", "null", "false", "4", "{}", "'bad id'")) {
+                String json = prefix + key + ":['minecraft:saddle'," + value + "]}";
+                var error = assertThrows(IllegalStateException.class, () -> parseAll("example:broken", json), json);
+                assertTrue(error.getMessage().contains("example:broken"));
+                assertTrue(error.getMessage().contains(key + "[1]"), error.getMessage());
+            }
+        }
+    }
+
     @AfterEach
     void clearRegistry() {
         AttachmentProfileRegistry.replace(List.of());

@@ -36,7 +36,7 @@ public final class GinLeadAnchor {
             double angle = preview == null ? gin.sweepAngle(partialTick) : preview.angle(gin, partialTick);
             Vec3 tip = GinAttachmentAppearance.leadAnchor(pos, gin.sweepRadius(), angle, slot);
             PonderPlaybackProbe.ginLeadRendered(gin, mob, slot, tip, angle);
-            return tip;
+            return net.steampn.createhorsepower.blocks.crank.MachineSpace.at(level, pos).world(tip);
         }
         return vanilla;
     }

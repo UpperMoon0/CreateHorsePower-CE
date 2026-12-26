@@ -37,6 +37,16 @@ class MachineRulesTest {
         assertEquals(1, gin.weight(3, 3));
     }
 
+    @Test void crankValidatesSharedSettingsWithoutApplyingGinGeometry() {
+        var crank = rules(false, "{slots:4,radius:2.5}");
+        assertEquals(1, crank.slots());
+        assertEquals(0f, crank.radius());
+        for (String json : new String[]{"{slots:'many'}", "{slots:1.5}", "{radius:false}", "{radius:'3'}"}) {
+            var error = assertThrows(IllegalArgumentException.class, () -> rules(false, json), json);
+            assertTrue(error.getMessage().contains(json.contains("slots") ? "slots" : "radius"));
+        }
+    }
+
     @Test void physicalSlotWeightsAndActiveRankAreIndependent() {
         var gin = rules(true, "{slots:3,minimum:2,weights:[1,0.8,0.6],retention:0.5}");
         assertEquals(2, gin.minimum());
@@ -65,6 +75,18 @@ class MachineRulesTest {
         var trait = custom.traits().get(0);
         assertEquals(1.5f, trait.factor(40,trait.efficiency()));
         assertEquals(2f, trait.factor(40,trait.workload()));
+    }
+
+    @Test void defaultNamespaceFoodMatchesCanonicalRegistryKey() {
+        assertEquals("minecraft:carrot", rules(true, "{food:'carrot'}").food());
+    }
+
+    @Test void malformedPackFieldsCannotSilentlyChangeMachinePolicy() {
+        for (String json : new String[]{"{work_ticks:9999999.1}", "{work_tick:600}", "{avoid_fire:'yes'}",
+                "{food:'minecraft:air'}", "{weights:['1']}", "{traits:[{attribute:'test:x',requried:true}]}",
+                "{traits:[{attribute:'test:x',required:1}]}", "{speed:'2'}"}) {
+            assertThrows(IllegalArgumentException.class, () -> rules(true, json), json);
+        }
     }
 
     @Test void rejectsInvalidLimitsAndMappings() {

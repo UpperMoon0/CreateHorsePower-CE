@@ -29,7 +29,7 @@ def run(command: list[str], cwd: Path, log: Path, timeout: int) -> None:
     # .bat files need cmd, with every dynamic argument supplied by argparse choices
     # or an absolute task-local path; no command string is constructed.
     if os.name == "nt":
-        command = ["cmd.exe", "/c", *command]
+        command = ["cmd.exe", "/d", "/c", *command]
     with log.open("w", encoding="utf-8") as output:
         process = subprocess.Popen(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT, **options)
         try:
@@ -50,7 +50,9 @@ def gradle_launcher(root: Path) -> list[str]:
     if not wrapper.is_file():
         raise FileNotFoundError(f"Missing Gradle wrapper: {wrapper}")
     # Explicit bash also works when a test workspace loses +x on Linux.
-    return [str(wrapper)] if os.name == "nt" else ["bash", str(wrapper)]
+    # run() sets cwd to root. A relative wrapper keeps cmd /c from stripping
+    # quotes across both the executable and the absolute evidence directory.
+    return [r".\gradlew.bat"] if os.name == "nt" else ["bash", str(wrapper)]
 
 
 def main() -> int:

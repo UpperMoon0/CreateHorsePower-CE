@@ -40,6 +40,7 @@ public final class GinCaptureScenario {
     int phase, bonemealEvents, placementEvents;
     private AbstractHorseCrankBlockEntity gin;
     private Cow worker;
+    private int initialGins, initialHarnesses;
     private UUID generation;
     private net.minecraft.world.level.block.state.BlockState proxyState;
 
@@ -84,6 +85,10 @@ public final class GinCaptureScenario {
             h.setBlock(center.offset(x,-1,z),Blocks.POLISHED_ANDESITE);
             for(int y=0;y<=4;y++)h.setBlock(center.offset(x,y,z),Blocks.AIR);
         }
+        // The Forge GameTest server can reuse a world with drops from a prior
+        // run. This scenario executes synchronously, so compare exact deltas.
+        initialGins = drops(BlockRegister.HORSE_GIN.get().asItem());
+        initialHarnesses = drops(BlockRegister.HARNESS.get());
         h.setBlock(center,BlockRegister.HORSE_GIN.get());
         gin=(AbstractHorseCrankBlockEntity)level.getBlockEntity(hub);
         h.assertTrue(gin!=null&&GinStructure.ensure(level,hub).isEmpty(),"Gin capture fixture not formed");
@@ -145,11 +150,11 @@ public final class GinCaptureScenario {
                         && !WorkerAttachmentControl.hasMarker(worker),
                 "Ordinary uncaptured destruction failed to dismantle exact Gin");
         for(var part:GinStructure.parts(hub)) h.assertTrue(level.getBlockState(part).isAir(),"Uncaptured break left proxy");
-        h.assertTrue(drops(BlockRegister.HORSE_GIN.get().asItem())==1
-                        && drops(BlockRegister.HARNESS.get())==1,
+        h.assertTrue(drops(BlockRegister.HORSE_GIN.get().asItem())==initialGins + 1
+                        && drops(BlockRegister.HARNESS.get())==initialHarnesses + 1,
                 "Normal break must drop exactly one machine and one actual paid attachment");
         worker.discard();
-        com.mojang.logging.LogUtils.getLogger().info("CHP_CAPTURE_PROTECTION canceled={} accepted={} wrench=denied_safe native_break=one_each",cancel,accept);
+        com.mojang.logging.LogUtils.getLogger().info("CHP_CAPTURE_PROTECTION canceled={} accepted={} wrench=denied_safe native_break=one_each existing_gins={} existing_harnesses={}",cancel,accept,initialGins,initialHarnesses);
         h.succeed();
     }
 
@@ -164,8 +169,11 @@ public final class GinCaptureScenario {
                         && gin.occupied()==1 && gin.engineFor(worker.getUUID()).isAssignedWorker(worker.getUUID())
                         && WorkerAttachmentControl.hasMarker(worker) && !worker.isLeashed()
                         && level.getBlockState(proxy)==proxyState
-                        && drops(BlockRegister.HORSE_GIN.get().asItem())==0 && drops(BlockRegister.HARNESS.get())==0,
-                "Captured callback detached/replaced the exact worker or spawned irreversible loot");
+                        && drops(BlockRegister.HORSE_GIN.get().asItem())==initialGins && drops(BlockRegister.HARNESS.get())==initialHarnesses,
+                "Captured callback changed the machine or worker, occupied=" + gin.occupied()
+                        + " marked=" + WorkerAttachmentControl.hasMarker(worker) + " leashed=" + worker.isLeashed()
+                        + " Gin delta=" + (drops(BlockRegister.HORSE_GIN.get().asItem()) - initialGins)
+                        + " harness delta=" + (drops(BlockRegister.HARNESS.get()) - initialHarnesses));
         for(var part:GinStructure.parts(hub)) h.assertTrue(hub.equals(GinStructure.owner(level,part)),
                 "Captured callback altered an owned structural cell");
     }

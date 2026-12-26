@@ -1,4 +1,4 @@
-# Horse Crank and Horse Gin · 1.3.1
+# Horse Crank and Horse Gin · 1.3.2
 
 ## First installation
 
@@ -47,6 +47,8 @@ Use 2 brass sheets (B), 5 logs from the Minecraft logs tag (W), 4 large cogwheel
 The Work Harness works on both machines. By default it multiplies its individual worker's base stress capacity by 1.10 without changing RPM. The Draft Yoke accepts only a Gin and multiplies its individual worker's base RPM and stress by 1.15. Ordinary leads are supported on both. Override the built-in `work_harness.json` or `yoke.json` under `data/createhorsepower/createhorsepower/attachment_profiles/` to customize those rules. Profile data is captured when attaching. Detach and reattach after changing attachment rules, or when upgrading an existing previously attached stock harness from the old no-bonus version. Older saved shared multipliers retain their original captured behavior.
 
 ## Customizing a pack
+
+If the Gin refuses a worker, check the slot count and the equipment's maximum radius in the action bar. After a radius change, inspect paused workers with goggles before replacing equipment. Resting workers show their remaining time.
 
 Start from [the example profile](examples/horse_gin.json) and [event probes](examples/README.md). Use the exact paths below inside a datapack. A repeated `createhorsepower` is intentional. Use `/reload` and check the server log. Minecraft selects the highest-priority file at each path. Omitted fields use the defaults in the table. Delete the override and reload to restore defaults. This does not rewrite saved world settings.
 

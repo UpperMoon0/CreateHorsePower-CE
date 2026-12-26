@@ -1,0 +1,18 @@
+{
+  "textures": {"particle": "minecraft:block/polished_andesite", "gin": "createhorsepower:block/horse_gin"},
+  "elements": [
+    {
+      "name": "steel",
+      "from": [23.5, 0.5, 6.5],
+      "to": [28.5, 6.5, 9.5],
+      "faces": {
+        "south": {"texture": "#gin", "uv": [15.0, 5.125, 15.3125, 5.5]},
+        "north": {"texture": "#gin", "uv": [15.0, 5.125, 15.3125, 5.5]},
+        "east": {"texture": "#gin", "uv": [15.4375, 5.125, 15.625, 5.5]},
+        "west": {"texture": "#gin", "uv": [15.4375, 5.125, 15.625, 5.5]},
+        "up": {"texture": "#gin", "uv": [0.0625, 6.5, 0.375, 6.6875]},
+        "down": {"texture": "#gin", "uv": [0.0625, 6.5, 0.375, 6.6875]}
+      }
+    }
+  ]
+}

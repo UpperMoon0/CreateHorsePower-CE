@@ -24,7 +24,7 @@ def run(command: list[str], root: Path, log: Path, timeout: int) -> None:
         "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP
     }
     if os.name == "nt":
-        command = ["cmd.exe", "/c", *command]
+        command = ["cmd.exe", "/d", "/c", *command]
     with log.open("w", encoding="utf-8") as out:
         process = subprocess.Popen(command, cwd=root, stdout=out, stderr=subprocess.STDOUT, **opts)
         try:
@@ -46,7 +46,9 @@ def gradle_launcher(root: Path) -> list[str]:
     if not wrapper.is_file():
         raise FileNotFoundError(f"Missing Gradle wrapper: {wrapper}")
     # Explicit bash also works when a test workspace loses +x on Linux.
-    return [str(wrapper)] if os.name == "nt" else ["bash", str(wrapper)]
+    # run() sets cwd to root. A relative wrapper keeps cmd /c from stripping
+    # quotes across both the executable and the absolute evidence directory.
+    return [r".\gradlew.bat"] if os.name == "nt" else ["bash", str(wrapper)]
 
 
 def main() -> None:

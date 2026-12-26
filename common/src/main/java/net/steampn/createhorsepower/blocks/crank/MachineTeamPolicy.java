@@ -109,12 +109,15 @@ abstract class MachineTeamPolicy {
             HorseCrankEngine best = host.vacantArm();
             if (best == null) return null;
             var pos = host.pos();
-            double angle = Math.atan2(mob.getZ() - pos.getZ() - .5, mob.getX() - pos.getX() - .5);
+            var space = MachineSpace.at(mob.level(), pos);
+            var local = space.local(mob.position());
+            double angle = Math.atan2(local.z - pos.getZ() - .5, local.x - pos.getX() - .5);
             for (int i = 0; i < arms.length; i++) {
                 var anchor = arms[i].getLoadedWorkerForDiagnostics();
                 if (anchor == null) continue;
-                double base = Math.atan2(anchor.getZ() - pos.getZ() - .5,
-                        anchor.getX() - pos.getX() - .5) - i * Math.PI / 2;
+                var other = space.local(anchor.position());
+                double base = Math.atan2(other.z - pos.getZ() - .5,
+                        other.x - pos.getX() - .5) - i * Math.PI / 2;
                 double min = Double.MAX_VALUE;
                 for (int j = 0; j < arms.length; j++) if (arms[j].getWorkerUuid() == null) {
                     double error = Math.abs(WorkerOrbitMovement.normalizeAngle(angle - base - j * Math.PI / 2));

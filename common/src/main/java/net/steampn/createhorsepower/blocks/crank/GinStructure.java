@@ -1,6 +1,7 @@
 package net.steampn.createhorsepower.blocks.crank;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
@@ -10,7 +11,9 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.steampn.createhorsepower.registry.BlockRegister;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
@@ -23,6 +26,44 @@ public final class GinStructure {
     private static final ThreadLocal<Set<Removal>> REMOVING = ThreadLocal.withInitial(HashSet::new);
     private static final ThreadLocal<Set<Removal>> FORMING = ThreadLocal.withInitial(HashSet::new);
     private GinStructure() {}
+
+    private static final ThreadLocal<Map<Removal, AbstractHorseCrankBlockEntity>> MOVING = new ThreadLocal<>();
+
+    static boolean moving(Level level, BlockPos pos, AbstractHorseCrankBlockEntity source) {
+        var owners = MOVING.get();
+        return owners != null && owners.get(new Removal(level, pos)) == source;
+    }
+
+    /** Protect only the original machines while Sable moves their complete structures.
+     * Sable can report a per-block copy failure and still remove the source cells. */
+    public static void movingTogether(ServerLevel level, Map<BlockPos, BlockPos> targets, Runnable move) {
+        var previous = MOVING.get();
+        var active = REMOVING.get();
+        var added = new HashMap<Removal, AbstractHorseCrankBlockEntity>();
+        var transfers = new ArrayList<WorkerAttachmentControl.Transfer>();
+        try {
+            targets.forEach((from, to) -> {
+                var key = new Removal(level, from);
+                if (level.getBlockEntity(from) instanceof AbstractHorseCrankBlockEntity source && active.add(key)) {
+                    added.put(key, source);
+                    for (var arm : source.diagnosticArms()) {
+                        if (arm.getWorkerUuid() != null) {
+                            transfers.add(new WorkerAttachmentControl.Transfer(from, to, source.isGin(),
+                                    arm.getWorkerUuid(), arm.crankInstanceUuid(), arm.attachmentMode()));
+                        }
+                    }
+                }
+            });
+            MOVING.set(added);
+            move.run();
+        } finally {
+            if (previous == null) MOVING.remove();
+            else MOVING.set(previous);
+            active.removeAll(added.keySet());
+            if (active.isEmpty()) REMOVING.remove();
+            for (var transfer : transfers) transfer.finish(level);
+        }
+    }
 
     public static List<BlockPos> parts(BlockPos hub) {
         var parts = new ArrayList<BlockPos>(8);

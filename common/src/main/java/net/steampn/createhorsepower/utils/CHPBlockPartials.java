@@ -9,6 +9,7 @@ public class CHPBlockPartials {
     public static final PartialModel DRUM = get("horse_gin/drum");
     public static final PartialModel MAST = get("horse_gin/mast");
     public static final PartialModel CAP = get("horse_gin/cap");
+    public static final PartialModel RIM_CLIP = get("horse_gin/rim_clip");
     public static final PartialModel RIM = get("horse_gin/rim");
     public static final PartialModel BAND = get("horse_gin/band");
     public static final PartialModel TIP = get("horse_gin/tip");

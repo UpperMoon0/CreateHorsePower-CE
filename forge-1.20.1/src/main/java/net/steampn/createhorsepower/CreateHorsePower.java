@@ -10,9 +10,8 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.AddReloadListenerEvent;
-import net.steampn.createhorsepower.content.attachment.AttachmentProfileReloadListener;
+import net.steampn.createhorsepower.blocks.crank.PowerProfileReloadListener;
 import net.steampn.createhorsepower.content.attachment.AttachmentSelection;
-import net.steampn.createhorsepower.content.stats.WorkerProfileReloadListener;
 import net.minecraftforge.event.RegisterGameTestsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
@@ -92,9 +91,7 @@ public class CreateHorsePower {
 
     @SubscribeEvent
     public void onAddReloadListeners(AddReloadListenerEvent event) {
-        event.addListener(new AttachmentProfileReloadListener());
-        event.addListener(new net.steampn.createhorsepower.blocks.crank.MachineRules.Loader());
-        event.addListener(new WorkerProfileReloadListener());
+        event.addListener(new PowerProfileReloadListener());
     }
 
     @SubscribeEvent

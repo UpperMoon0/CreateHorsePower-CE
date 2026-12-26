@@ -98,6 +98,9 @@ class GinTooltipTest {
         assertEquals(List.of(PREFIX + "rest_remaining", PREFIX + "modifier.rpm", PREFIX + "modifier.fatigue"),
                 advanced.subList(2, 5).stream().map(GinTooltipTest::key).toList());
         assertEquals("3", contents(advanced.get(2)).getArgs()[0]);
+        var goggles = GinTooltip.lines(data, true, false);
+        assertEquals(PREFIX + "rest_remaining", key(goggles.get(2)));
+        assertEquals(PREFIX + "speed", key(goggles.get(5)));
         assertEquals(PREFIX + "output", key(advanced.get(5)));
     }
 
@@ -150,6 +153,17 @@ class GinTooltipTest {
         var bonus = contents(attachment.getSiblings().get(1));
         assertEquals(PREFIX + "attachment_bonus." + bonusKey, bonus.getKey());
         assertArrayEquals(args, bonus.getArgs());
+    }
+
+    @Test void attachmentRadiusDiagnosticReportsBothLimits() {
+        var data = observation("idle", 1);
+        var worker = data.getList("Workers", 10).getCompound(0);
+        worker.putString("Status", "radius_limit");
+        worker.putFloat("AttachmentRadius", 4.5f);
+        worker.putFloat("RequiredRadius", 5f);
+        var state = (Component) contents(GinTooltip.lines(data, false, true).get(1)).getArgs()[2];
+        assertEquals(PREFIX + "status.radius_limit", key(state));
+        assertArrayEquals(new Object[]{4.5f, 5f}, contents(state).getArgs());
     }
 
     @Test void allStructureMessagesUseLocalizableStableStatus() {

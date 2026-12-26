@@ -1,40 +1,17 @@
 {
-  "textures": {
-    "particle": "minecraft:block/polished_andesite",
-    "stone": "minecraft:block/polished_andesite",
-    "wood": "minecraft:block/stripped_spruce_log",
-    "oak": "minecraft:block/oak_planks",
-    "metal": "minecraft:block/iron_block",
-    "brass": "create:block/brass_block",
-    "dark": "minecraft:block/polished_deepslate",
-    "shaft": "create:block/axis",
-    "leather": "minecraft:block/brown_terracotta",
-    "timber": "minecraft:block/stripped_dark_oak_log"
-  },
+  "textures": {"particle": "minecraft:block/polished_andesite", "gin": "createhorsepower:block/horse_gin"},
   "elements": [
     {
-      "name": "brass",
+      "name": "pin",
       "from": [6, -1, 4],
       "to": [10, 7, 12],
       "faces": {
-        "north": {"texture": "#brass", "uv": [0, 0, 4, 8]},
-        "south": {"texture": "#brass", "uv": [0, 0, 4, 8]},
-        "west": {"texture": "#brass", "uv": [0, 0, 8, 8]},
-        "east": {"texture": "#brass", "uv": [0, 0, 8, 8]},
-        "up": {"texture": "#brass", "uv": [0, 0, 4, 8]},
-        "down": {"texture": "#brass", "uv": [0, 0, 4, 8]}
-      }
-    },
-    {
-      "name": "metal",
-      "from": [7, 6.875, 7],
-      "to": [9, 8, 9],
-      "faces": {
-        "north": {"texture": "#metal", "uv": [0, 0, 2, 1]},
-        "south": {"texture": "#metal", "uv": [0, 0, 2, 1]},
-        "west": {"texture": "#metal", "uv": [0, 0, 2, 1]},
-        "east": {"texture": "#metal", "uv": [0, 0, 2, 1]},
-        "up": {"texture": "#metal", "uv": [0, 0, 2, 2]}
+        "south": {"texture": "#gin", "uv": [0.5, 6.5, 0.75, 7.0]},
+        "north": {"texture": "#gin", "uv": [0.5, 6.5, 0.75, 7.0]},
+        "east": {"texture": "#gin", "uv": [0.875, 6.5, 1.375, 7.0]},
+        "west": {"texture": "#gin", "uv": [0.875, 6.5, 1.375, 7.0]},
+        "up": {"texture": "#gin", "uv": [1.5, 6.5, 1.75, 7.0]},
+        "down": {"texture": "#gin", "uv": [1.5, 6.5, 1.75, 7.0]}
       }
     }
   ]

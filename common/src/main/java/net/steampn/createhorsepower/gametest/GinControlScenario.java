@@ -108,6 +108,11 @@ final class GinControlScenario {
         cow.setLeashedTo(knot, false);
         var other = gin.nearestVacantArm(cow);
         other.attachWorker(cow, WorkerResolver.resolve(cow, other.machinePolicy().id().toString()));
+        java.util.function.IntSupplier nearbyGins = () -> level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(pos).inflate(2),
+                    item -> item.getItem().is(BlockRegister.HORSE_GIN.get().asItem())).stream()
+                    .mapToInt(item -> item.getItem().getCount()).sum();
+        var beforeBreak = new java.util.concurrent.atomic.AtomicInteger();
         var sequence = h.startSequence().thenWaitUntil(() -> {
             working(h, gin, receiver, comparator, arm, other);
             h.assertTrue(!GinPerimeter.hasSignal(level, pos), "Gin comparator output feeds its own controller");
@@ -233,6 +238,7 @@ final class GinControlScenario {
                     && level.getBlockState(pos.east(3)).getValue(net.minecraft.world.level.block.RedStoneWireBlock.POWER) > 0,
                     "Powered comparator/dust witness was not established before Gin teardown");
         }).thenExecute(() -> {
+            beforeBreak.set(nearbyGins.getAsInt());
             h.assertTrue(level.destroyBlock(pos, true), "Gin teardown failed");
         }).thenWaitUntil(() -> {
             h.assertTrue(level.getBlockState(pos).isAir() && receiver.getSpeed() == 0,
@@ -242,11 +248,8 @@ final class GinControlScenario {
             h.assertTrue(comparator.getOutputSignal() == 0
                             && level.getBlockState(pos.east(3)).getValue(net.minecraft.world.level.block.RedStoneWireBlock.POWER) == 0,
                     "Removing Gin must clear the already-powered comparator and downstream dust");
-            int items = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                    new net.minecraft.world.phys.AABB(pos).inflate(2),
-                    item -> item.getItem().is(BlockRegister.HORSE_GIN.get().asItem())).stream()
-                    .mapToInt(item -> item.getItem().getCount()).sum();
-            h.assertTrue(items == 1, "Powered Gin teardown must produce exactly one item");
+            h.assertTrue(nearbyGins.getAsInt() == beforeBreak.get() + 1,
+                    "Powered Gin teardown must produce exactly one additional item");
         }).thenSucceed();
     }
 

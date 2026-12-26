@@ -25,6 +25,18 @@ class RestartLauncherTests(unittest.TestCase):
                     runner.run(command, root, output, 10)
                     self.assertIn("CHP_WRAPPER_OK", output.read_text(encoding="utf-8"))
 
+    @unittest.skipUnless(os.name == "nt", "Requires native cmd.exe quoting")
+    def test_windows_wrapper_and_evidence_paths_with_spaces(self):
+        with tempfile.TemporaryDirectory(prefix="chp restart test ") as tmp:
+            root = Path(tmp)
+            (root / "gradlew.bat").write_text("@echo %~1\n", encoding="utf-8")
+            arg = f"-PchpRestartDirectory={root / 'world with spaces'}"
+            for runner in (icy, bionics):
+                with self.subTest(runner=runner.__name__):
+                    output = root / "result.log"
+                    runner.run([*runner.gradle_launcher(root), arg], root, output, 10)
+                    self.assertEqual(output.read_text().strip(), arg)
+
     def test_restart_evidence_decodes_java_store_values(self):
         with tempfile.TemporaryDirectory(prefix="chp-restart-properties-") as tmp:
             path = Path(tmp) / "restart-write.properties"

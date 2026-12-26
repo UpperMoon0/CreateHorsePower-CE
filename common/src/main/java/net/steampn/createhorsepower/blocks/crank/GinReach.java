@@ -73,9 +73,9 @@ public final class GinReach {
         if(!finite(reported)||Math.abs(offset.x)<1.0000001&&Math.abs(offset.y)<1.0000001&&Math.abs(offset.z)<1.0000001)return null;
         var be=owner(player,pos);
         if(be==null||!isMachineInteraction(player.getItemInHand(hand)))return null;
-        Vec3 eye=player.getEyePosition(),delta=reported.subtract(eye);
+        Vec3 eye=player.getEyePosition(),delta=MachineSpace.at(player.serverLevel(), pos).world(reported).subtract(eye);
         double distance=delta.length();
-        if(distance<1e-6||distance>reach+TICK_TOLERANCE)return null;
+        if(!finite(delta)||distance<1e-6||distance>reach+TICK_TOLERANCE)return null;
         Vec3 end=eye.add(delta.normalize().scale(Math.min(reach+TICK_TOLERANCE,distance+TICK_TOLERANCE)));
         var hit=player.serverLevel().clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
         if(hit.getType()!=HitResult.Type.BLOCK||!hit.getBlockPos().equals(pos)
@@ -96,9 +96,9 @@ public final class GinReach {
         Vec3 reported = packet.getLocation();
         if (!finite(reported) || !insideCell(proxy, reported)) return null;
         Vec3 eye = player.getEyePosition();
-        Vec3 delta = reported.subtract(eye);
+        Vec3 delta = MachineSpace.at(level, proxy).world(reported).subtract(eye);
         double distance = delta.length();
-        if (distance < 1e-6 || distance > reach + TICK_TOLERANCE) return null;
+        if (!finite(delta) || distance < 1e-6 || distance > reach + TICK_TOLERANCE) return null;
         Vec3 end = eye.add(delta.normalize().scale(Math.min(reach + TICK_TOLERANCE, distance + TICK_TOLERANCE)));
         var hit = level.clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
         if (hit.getType() != HitResult.Type.BLOCK
